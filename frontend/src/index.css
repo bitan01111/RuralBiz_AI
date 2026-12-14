@@ -1,0 +1,113 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --surface-app: #F6F8FA;
+    --surface: #FFFFFF;
+    --surface-elevated: #FFFFFF;
+    --surface-subtle: #EEF5F1;
+    --ink-primary: #10243A;
+    --ink-muted: #5A6B7F;
+    --line-border: #E2E8F0;
+    --chart-grid: #E2E8F0;
+    --tooltip-bg: #FFFFFF;
+    --tooltip-border: #E2E8F0;
+    --shadow-card: 0 1px 3px 0 rgba(16, 36, 58, 0.05), 0 1px 2px -1px rgba(16, 36, 58, 0.04);
+    --shadow-elevated: 0 12px 28px -6px rgba(16, 36, 58, 0.09), 0 4px 10px -6px rgba(16, 36, 58, 0.05);
+    --shadow-ambient: 0 16px 40px -12px rgba(22, 134, 91, 0.16), 0 8px 24px -10px rgba(56, 189, 248, 0.12);
+
+    --background: 210 25% 97%;
+    --foreground: 211 57% 15%;
+    --card: 0 0% 100%;
+    --card-foreground: 211 57% 15%;
+    --primary: 157 72% 31%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 211 57% 15%;
+    --secondary-foreground: 0 0% 100%;
+    --muted: 148 38% 95%;
+    --muted-foreground: 212 17% 43%;
+    --accent: 239 84% 67%;
+    --accent-foreground: 0 0% 100%;
+    --destructive: 0 84% 60%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 214 32% 91%;
+    --input: 214 32% 87%;
+    --ring: 157 72% 31%;
+    --radius: 0.75rem;
+  }
+
+  .dark {
+    --surface-app: #0A1424;
+    --surface: #0F1D32;
+    --surface-elevated: #14253F;
+    --surface-subtle: #152844;
+    --ink-primary: #F1F5F9;
+    --ink-muted: #94A3B8;
+    --line-border: #1E3352;
+    --chart-grid: #1E3352;
+    --tooltip-bg: #0F1D32;
+    --tooltip-border: #253E60;
+    --shadow-card: 0 2px 8px 0 rgba(2, 8, 18, 0.4);
+    --shadow-elevated: 0 16px 34px -8px rgba(2, 8, 18, 0.6);
+    --shadow-ambient: 0 20px 48px -12px rgba(39, 174, 117, 0.18), 0 10px 28px -10px rgba(99, 102, 241, 0.18);
+
+    --background: 216 56% 9%;
+    --foreground: 210 40% 96%;
+    --card: 216 54% 13%;
+    --card-foreground: 210 40% 96%;
+    --primary: 155 63% 42%;
+    --primary-foreground: 216 56% 9%;
+    --secondary: 216 48% 18%;
+    --secondary-foreground: 210 40% 96%;
+    --muted: 215 48% 17%;
+    --muted-foreground: 215 20% 65%;
+    --accent: 258 90% 66%;
+    --accent-foreground: 0 0% 100%;
+    --destructive: 0 72% 55%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 215 45% 22%;
+    --input: 215 45% 24%;
+    --ring: 155 63% 42%;
+  }
+
+  html {
+    scroll-behavior: smooth;
+  }
+
+  * {
+    @apply border-border;
+  }
+
+  body {
+    font-family: "Inter", system-ui, sans-serif;
+    background-color: var(--surface-app);
+    color: var(--ink-primary);
+    transition: background-color 220ms ease, color 220ms ease;
+    overflow-x: hidden;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    font-family: "Plus Jakarta Sans", "Inter", system-ui, sans-serif;
+    letter-spacing: -0.02em;
+    color: var(--ink-primary);
+  }
+}
+
+.ambient-hero-bg {
+  background-image:
+    radial-gradient(circle at 12% 18%, rgba(39, 174, 117, 0.16), transparent 42%),
+    radial-gradient(circle at 86% 16%, rgba(56, 189, 248, 0.16), transparent 40%),
+    radial-gradient(circle at 68% 88%, rgba(99, 102, 241, 0.12), transparent 44%);
+}
+
+.dark .ambient-hero-bg {
+  background-image:
+    radial-gradient(circle at 14% 20%, rgba(39, 174, 117, 0.18), transparent 45%),
+    radial-gradient(circle at 84% 18%, rgba(56, 189, 248, 0.14), transparent 42%),
+    radial-gradient(circle at 65% 88%, rgba(139, 92, 246, 0.16), transparent 46%);
+}
