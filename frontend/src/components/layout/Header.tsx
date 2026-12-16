@@ -18,22 +18,22 @@ import { StatusBadge } from "@/components/common/StatusBadge";
 import {
   type SupportedLanguage,
   useAppState,
-  type UserRole,
 } from "@/context/AppStateContext";
 import { useTheme } from "@/context/ThemeContext";
 import { authApi } from "@/services/authService";
+import { operationsApi, type NotificationItem } from "@/services/operationsService";
 
 interface HeaderProps {
   onOpenMobileMenu: () => void;
 }
 
 const LANGUAGES: SupportedLanguage[] = ["English", "Hindi", "Bengali", "Assamese", "Odia"];
-const ROLES: UserRole[] = ["Entrepreneur", "Advisor", "Admin"];
 
 const QUICK_ROUTES = [
   { label: "Dashboard Overview", to: "/dashboard" },
   { label: "Business Advisor & Plans", to: "/business-advisor" },
   { label: "Financial Insights & Calculator", to: "/financial-insights" },
+  { label: "Business Digital Twin & Simulator", to: "/digital-twin" },
   { label: "Risk Assessment", to: "/risk-assessment" },
   { label: "Government Schemes", to: "/government-schemes" },
   { label: "Document Verification", to: "/documents" },
@@ -50,7 +50,6 @@ export function Header({ onOpenMobileMenu }: HeaderProps) {
     settings,
     updateSettings,
     activeRole,
-    setActiveRole,
     globalSearch,
     setGlobalSearch,
     logout,
@@ -64,6 +63,23 @@ export function Header({ onOpenMobileMenu }: HeaderProps) {
   const [notifOpen, setNotifOpen] = React.useState(false);
   const [profileOpen, setProfileOpen] = React.useState(false);
   const [searchFocused, setSearchFocused] = React.useState(false);
+  const [apiNotifs, setApiNotifs] = React.useState<NotificationItem[] | null>(null);
+
+  React.useEffect(() => {
+    if (authMode !== "api" || !accessToken) return;
+    let active = true;
+    operationsApi
+      .listNotifications(accessToken)
+      .then((rows) => {
+        if (active) setApiNotifs(rows);
+      })
+      .catch(() => {
+        setApiNotifs([]);
+      });
+    return () => {
+      active = false;
+    };
+  }, [authMode, accessToken]);
 
   const searchMatches = React.useMemo(() => {
     const q = globalSearch.trim().toLowerCase();
@@ -101,9 +117,11 @@ export function Header({ onOpenMobileMenu }: HeaderProps) {
             <Building2 className="h-4 w-4" />
           </div>
           <div className="min-w-0">
-            <p className="truncate text-sm font-semibold text-ink">{user.businessName}</p>
+            <p className="truncate text-sm font-semibold text-ink">
+              {user.businessName || "RuralBiz AI Workspace"}
+            </p>
             <p className="hidden sm:block truncate text-[11px] text-ink-muted">
-              {user.businessLocation} &bull; {activeRole} Workspace
+              {user.businessLocation || [user.district, user.state].filter(Boolean).join(", ") || "Onboarding pending"} &bull; {activeRole} Account
             </p>
           </div>
         </div>
@@ -151,19 +169,10 @@ export function Header({ onOpenMobileMenu }: HeaderProps) {
           </AnimatePresence>
         </div>
 
-        {/* Workspace / Role Selector */}
-        <select
-          aria-label="Select dashboard role view"
-          value={activeRole}
-          onChange={(e) => setActiveRole(e.target.value as UserRole)}
-          className="hidden sm:block h-9 rounded-lg border border-line bg-surface px-2.5 text-xs font-medium text-ink focus:border-[#16865B] focus:outline-none"
-        >
-          {ROLES.map((role) => (
-            <option key={role} value={role}>
-              {role} View
-            </option>
-          ))}
-        </select>
+        {/* Verified Server Role Badge */}
+        <StatusBadge tone="indigo" className="hidden sm:inline-flex">
+          {activeRole}
+        </StatusBadge>
 
         {/* Language Selector */}
         <select
@@ -218,17 +227,42 @@ export function Header({ onOpenMobileMenu }: HeaderProps) {
               >
                 <div className="flex items-center justify-between pb-2 border-b border-line">
                   <span className="text-xs font-semibold text-ink">Notifications</span>
-                  <StatusBadge tone="neutral">Demo</StatusBadge>
+                  <StatusBadge tone="success">
+                    {`${(apiNotifs ?? []).filter((n) => !n.is_read).length} Unread`}
+                  </StatusBadge>
                 </div>
-                <ul className="mt-2 space-y-2 text-xs">
-                  <li className="rounded-lg bg-surface-subtle p-2.5">
-                    <p className="font-medium text-ink">Document verification pending</p>
-                    <p className="text-ink-muted">PAN_Business_KYC_Masked.jpg awaiting review.</p>
-                  </li>
-                  <li className="rounded-lg bg-surface-subtle p-2.5">
-                    <p className="font-medium text-ink">Monthly ledger updated</p>
-                    <p className="text-ink-muted">December sample cash flow summary ready.</p>
-                  </li>
+                <ul className="mt-2 space-y-2 text-xs max-h-60 overflow-y-auto">
+                  {apiNotifs && apiNotifs.length > 0 ? (
+                    apiNotifs.map((n) => (
+                      <li
+                        key={n.id}
+                        className={`rounded-lg p-2.5 ${n.is_read ? "bg-surface-subtle/40 opacity-75" : "bg-surface-subtle"}`}
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <p className="font-medium text-ink">{n.title}</p>
+                          {!n.is_read && accessToken && (
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                const upd = await operationsApi.markNotificationRead(accessToken, n.id);
+                                setApiNotifs((prev) =>
+                                  (prev ?? []).map((x) => (x.id === upd.id ? upd : x)),
+                                );
+                              }}
+                              className="text-[10px] text-[#16A36A] hover:underline shrink-0"
+                            >
+                              Mark read
+                            </button>
+                          )}
+                        </div>
+                        <p className="text-ink-muted">{n.message}</p>
+                      </li>
+                    ))
+                  ) : (
+                    <li className="rounded-lg bg-surface-subtle p-3 text-center text-ink-muted">
+                      No notifications recorded in PostgreSQL yet.
+                    </li>
+                  )}
                 </ul>
               </motion.div>
             )}

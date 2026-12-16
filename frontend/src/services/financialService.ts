@@ -87,7 +87,7 @@ export function exportLedgerCsv(rows: MonthlyLedgerPoint[], businessName: string
     (r) => `${r.month},${r.revenue},${r.expenses},${r.profit},${r.cashBalance}`,
   );
   const csvContent = [
-    `# RuralBiz AI Financial Summary (Demonstration Ledger) - ${businessName}`,
+    `# RuralBiz AI Financial Summary - ${businessName}`,
     header,
     ...lines,
   ].join("\n");

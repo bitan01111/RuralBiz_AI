@@ -260,18 +260,35 @@ def test_business_ownership_and_rbac_enforcement(client: TestClient, db_session:
 
 def test_auth_rate_limiting_enforced(client: TestClient) -> None:
     headers = {"X-Enforce-Rate-Limit": "true"}
-    for _ in range(20):
+    for idx in range(10):
         res = client.post(
             "/api/v1/auth/login",
-            json={"email": "nobody@ruralbiz.in", "password": "bad"},
+            json={"email": f"nobody_{idx}@ruralbiz.in", "password": "bad"},
             headers=headers,
         )
         assert res.status_code == 401
 
     limited = client.post(
         "/api/v1/auth/login",
-        json={"email": "nobody@ruralbiz.in", "password": "bad"},
+        json={"email": "nobody_over@ruralbiz.in", "password": "bad"},
         headers=headers,
     )
     assert limited.status_code == 429
     assert limited.json()["error"]["code"] == "RATE_LIMIT_EXCEEDED"
+
+
+def test_login_account_lockout_after_repeated_failures(client: TestClient) -> None:
+    _register_user(client, email="locktest@ruralbiz.in")
+    for _ in range(5):
+        res = client.post(
+            "/api/v1/auth/login",
+            json={"email": "locktest@ruralbiz.in", "password": "WrongPassword99"},
+        )
+        assert res.status_code == 401
+
+    locked = client.post(
+        "/api/v1/auth/login",
+        json={"email": "locktest@ruralbiz.in", "password": "SecurePass123"},
+    )
+    assert locked.status_code == 429
+    assert locked.json()["error"]["code"] == "ACCOUNT_LOCKED"

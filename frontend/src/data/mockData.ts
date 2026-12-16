@@ -55,6 +55,16 @@ export interface DocumentRecord {
   network: string;
   verifiedBy: string;
   auditTrail: { timestamp: string; event: string; actor: string }[];
+  intelligence?: {
+    ocrStatus: string;
+    predictedDocType?: string;
+    confidence?: number;
+    extractedFields?: Record<string, unknown>;
+    missingFields?: string[];
+    expiryAlert?: string;
+    expiresAt?: string | null;
+    piiRedacted?: boolean;
+  };
 }
 
 export const DEMO_BUSINESS_SUMMARY = {

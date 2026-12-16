@@ -1,3 +1,4 @@
+import * as React from "react";
 import { Link } from "react-router-dom";
 import {
   ArrowUpRight,
@@ -19,30 +20,110 @@ import { ProfitChart, RevenueDistributionPie } from "@/components/charts/ProfitC
 import { RevenueChart } from "@/components/charts/RevenueChart";
 import { Button } from "@/components/common/Button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/common/Card";
+import { EmptyState } from "@/components/common/EmptyState";
 import { KpiCard } from "@/components/common/KpiCard";
 import { PageHeader } from "@/components/common/PageHeader";
 import { StatusBadge } from "@/components/common/StatusBadge";
 import { DashboardLayout } from "@/components/layout/DashboardLayout";
 import { StaggerGrid, StaggerItem } from "@/components/motion/MotionPrimitives";
-import { type UserRole, useAppState } from "@/context/AppStateContext";
-import {
-  ADVISOR_BENCHMARK_METRICS,
-  DEMO_AI_INSIGHTS,
-  DEMO_BUSINESS_SUMMARY,
-  DEMO_MONTHLY_LEDGER,
-  DEMO_RECENT_ACTIVITIES,
-  DEMO_REVENUE_DISTRIBUTION,
-  SAMPLE_GOVERNMENT_SCHEMES,
-} from "@/data/mockData";
+import { useAppState } from "@/context/AppStateContext";
+import type { GovernmentScheme, MonthlyLedgerPoint } from "@/data/mockData";
+import { financeMlApi, type FinanceSummary } from "@/services/financeMlService";
+import { operationsApi, type RoleDashboardOverview } from "@/services/operationsService";
+import { fetchBackendSchemes } from "@/services/schemeService";
 import { formatINR } from "@/utils/formatters";
 
 export function Dashboard() {
-  const { user, activeRole, setActiveRole, documents } = useAppState();
+  const { user, activeRole, documents, accessToken } = useAppState();
+  const [roleOverview, setRoleOverview] = React.useState<RoleDashboardOverview | null>(null);
+  const [summary, setSummary] = React.useState<FinanceSummary | null>(null);
+  const [schemes, setSchemes] = React.useState<GovernmentScheme[]>([]);
+  const [loadingData, setLoadingData] = React.useState(false);
 
-  const estimatedProfit = user.monthlyRevenue - user.monthlyExpenses;
-  const riskScore = DEMO_BUSINESS_SUMMARY.riskScore;
+  React.useEffect(() => {
+    if (!accessToken) return;
+    let active = true;
+    setLoadingData(true);
+
+    const tasks: Promise<void>[] = [
+      operationsApi
+        .getDashboardOverview(accessToken)
+        .then((res) => {
+          if (active) setRoleOverview(res);
+        })
+        .catch(() => undefined),
+      fetchBackendSchemes({ query: "", level: "All", category: "All" })
+        .then((rows) => {
+          if (active && rows) setSchemes(rows);
+        })
+        .catch(() => undefined),
+    ];
+
+    if (user.businessId) {
+      tasks.push(
+        financeMlApi
+          .getSummary(accessToken, user.businessId)
+          .then((res) => {
+            if (active) setSummary(res);
+          })
+          .catch(() => undefined),
+      );
+    }
+
+    Promise.all(tasks).finally(() => {
+      if (active) setLoadingData(false);
+    });
+
+    return () => {
+      active = false;
+    };
+  }, [accessToken, user.businessId]);
+
+  const effectiveRevenue =
+    summary && summary.transaction_count > 0 ? summary.total_income : user.monthlyRevenue;
+  const effectiveExpenses =
+    summary && summary.transaction_count > 0 ? summary.total_expenses : user.monthlyExpenses;
+  const estimatedProfit = effectiveRevenue - effectiveExpenses;
   const marginPct =
-    user.monthlyRevenue > 0 ? ((estimatedProfit / user.monthlyRevenue) * 100).toFixed(1) : "0.0";
+    effectiveRevenue > 0 ? ((estimatedProfit / effectiveRevenue) * 100).toFixed(1) : "0.0";
+  const expenseRatioPct =
+    effectiveRevenue > 0 ? ((effectiveExpenses / effectiveRevenue) * 100).toFixed(1) : "0.0";
+
+  const ledgerSeries: MonthlyLedgerPoint[] = React.useMemo(() => {
+    if (summary && summary.monthly_records.length > 0) {
+      return summary.monthly_records.map((r) => ({
+        month: r.period_month,
+        revenue: r.total_revenue,
+        expenses: r.total_expenses,
+        profit: r.net_profit,
+        cashBalance: r.cash_balance,
+      }));
+    }
+    if (effectiveRevenue > 0 || effectiveExpenses > 0) {
+      return [
+        {
+          month: "Current",
+          revenue: effectiveRevenue,
+          expenses: effectiveExpenses,
+          profit: estimatedProfit,
+          cashBalance: estimatedProfit,
+        },
+      ];
+    }
+    return [];
+  }, [summary, effectiveRevenue, effectiveExpenses, estimatedProfit]);
+
+  const categorySlices = React.useMemo(() => {
+    const palette = ["#16A36A", "#38BDF8", "#6366F1", "#F5B942", "#8B5CF6"];
+    if (summary && summary.expense_by_category.length > 0) {
+      return summary.expense_by_category.map((c, idx) => ({
+        name: c.category,
+        value: c.amount,
+        color: palette[idx % palette.length],
+      }));
+    }
+    return [];
+  }, [summary]);
 
   return (
     <DashboardLayout>
@@ -50,27 +131,38 @@ export function Dashboard() {
         <PageHeader
           breadcrumbs={[{ label: "Home", to: "/" }, { label: "Dashboard" }]}
           title="Welcome back! Let's grow your business with RuralBiz AI."
-          description={`${user.businessName} • ${user.businessCategory} • ${user.businessLocation}`}
-          badge={<StatusBadge tone="neutral">Sample Demonstration Data</StatusBadge>}
+          description={
+            user.businessName
+              ? `${user.businessName} • ${user.businessCategory} • ${user.businessLocation}`
+              : "Complete your business onboarding to populate live enterprise metrics."
+          }
+          badge={
+            <StatusBadge tone="success">
+              {loadingData
+                ? "Syncing PostgreSQL..."
+                : roleOverview?.headline ?? "PostgreSQL Live Workspace"}
+            </StatusBadge>
+          }
           actions={
-            <div className="inline-flex rounded-lg border border-line bg-surface p-1">
-              {(["Entrepreneur", "Advisor", "Admin"] as UserRole[]).map((role) => (
-                <button
-                  key={role}
-                  type="button"
-                  onClick={() => setActiveRole(role)}
-                  className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
-                    activeRole === role
-                      ? "bg-[#10243A] text-white dark:bg-[#16A36A]"
-                      : "text-ink-muted hover:text-ink"
-                  }`}
-                >
-                  {role}
-                </button>
-              ))}
-            </div>
+            <StatusBadge tone="indigo">Verified Role: {activeRole}</StatusBadge>
           }
         />
+
+        {!user.businessId && (
+          <Card className="border-[#16A36A]/35 bg-[#16A36A]/8">
+            <CardContent className="flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:justify-between">
+              <div>
+                <p className="text-sm font-semibold text-ink">No Business Profile Saved Yet</p>
+                <p className="text-xs text-ink-muted">
+                  Complete onboarding so transactions, ML risk scoring, and Digital Twin simulations link to PostgreSQL.
+                </p>
+              </div>
+              <Link to="/onboarding">
+                <Button variant="primary" size="sm">Complete Onboarding</Button>
+              </Link>
+            </CardContent>
+          </Card>
+        )}
 
         {/* Role-Specific Context Strip for Advisor & Admin */}
         {activeRole !== "Entrepreneur" && (
@@ -83,16 +175,18 @@ export function Dashboard() {
                 <div>
                   <p className="text-sm font-semibold text-ink">
                     {activeRole === "Advisor"
-                      ? `Advisor Portfolio View (${ADVISOR_BENCHMARK_METRICS.advisorAssignedCount} Sample Micro-Enterprises)`
-                      : `Platform Admin & Verifier Overview (${documents.length} Active Document Records)`}
+                      ? `Advisor Portfolio View (${Array.isArray(roleOverview?.portfolio_items) ? roleOverview.portfolio_items.length : 0} Active PostgreSQL Enterprises)`
+                      : `Platform Admin Overview (${documents.length} Document Records)`}
                   </p>
-                  <p className="text-xs text-ink-muted">{ADVISOR_BENCHMARK_METRICS.demoNotice}</p>
+                  <p className="text-xs text-ink-muted">
+                    {roleOverview?.headline ?? "Live data aggregated from PostgreSQL operations overview."}
+                  </p>
                 </div>
               </div>
               <div className="flex gap-2">
                 <Link to="/documents">
                   <Button variant="outline" size="sm">
-                    Review Verifications ({ADVISOR_BENCHMARK_METRICS.pendingVerificationsCount})
+                    Review Verifications ({documents.filter((d) => d.status === "Pending").length})
                   </Button>
                 </Link>
                 <Link to="/system">
@@ -105,18 +199,19 @@ export function Dashboard() {
           </Card>
         )}
 
-        {/* 4 Animated Colourful KPI Cards */}
+        {/* 4 Live KPI Cards */}
         <StaggerGrid className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <StaggerItem>
             <KpiCard
-              label="Monthly Revenue (Demo)"
-              value={user.monthlyRevenue}
+              label={summary && summary.transaction_count > 0 ? "Ledger Income" : "Monthly Revenue Baseline"}
+              value={effectiveRevenue}
               formatter={(v) => formatINR(v)}
               accent="emerald"
               icon={<IndianRupee className="h-5 w-5" />}
               subtitle={
                 <span className="inline-flex items-center gap-1 font-medium text-[#16A36A] dark:text-[#35C982]">
-                  <TrendingUp className="h-3.5 w-3.5" /> +7.8% vs prior month
+                  <TrendingUp className="h-3.5 w-3.5" />{" "}
+                  {summary ? `${summary.transaction_count} transactions recorded` : "From onboarding profile"}
                 </span>
               }
               badge={<StatusBadge tone="success">INR</StatusBadge>}
@@ -125,14 +220,14 @@ export function Dashboard() {
 
           <StaggerItem>
             <KpiCard
-              label="Monthly Expenses (Demo)"
-              value={user.monthlyExpenses}
+              label={summary && summary.transaction_count > 0 ? "Ledger Expenses" : "Monthly Expenses Baseline"}
+              value={effectiveExpenses}
               formatter={(v) => formatINR(v)}
               accent="indigo"
               icon={<Wallet className="h-5 w-5" />}
               subtitle={
                 <span className="inline-flex items-center gap-1 font-medium text-[#D97706] dark:text-[#FCD34D]">
-                  <TrendingDown className="h-3.5 w-3.5" /> 70.7% of revenue
+                  <TrendingDown className="h-3.5 w-3.5" /> {expenseRatioPct}% of revenue
                 </span>
               }
               badge={<StatusBadge tone="indigo">Operating</StatusBadge>}
@@ -141,7 +236,7 @@ export function Dashboard() {
 
           <StaggerItem>
             <KpiCard
-              label="Estimated Profit (Demo)"
+              label="Estimated Net Cashflow"
               value={estimatedProfit}
               formatter={(v) => formatINR(v)}
               accent={estimatedProfit >= 0 ? "sky" : "danger"}
@@ -157,12 +252,16 @@ export function Dashboard() {
 
           <StaggerItem>
             <KpiCard
-              label="Business Risk Score (Illustrative)"
-              displayValue={`${riskScore} / 100`}
-              accent="amber"
+              label="Monitored Risk & Anomalies"
+              displayValue={`${summary?.anomaly_count ?? 0} Flagged`}
+              accent={(summary?.anomaly_count ?? 0) > 0 ? "amber" : "emerald"}
               icon={<ShieldAlert className="h-5 w-5" />}
-              subtitle={<span>Lower score = lower risk</span>}
-              badge={<StatusBadge tone="success">{DEMO_BUSINESS_SUMMARY.riskCategory} Risk</StatusBadge>}
+              subtitle={<span>{documents.length} documents tracked</span>}
+              badge={
+                <StatusBadge tone={(summary?.anomaly_count ?? 0) > 0 ? "warning" : "success"}>
+                  {(summary?.anomaly_count ?? 0) > 0 ? "Review Alerts" : "Clean"}
+                </StatusBadge>
+              }
             />
           </StaggerItem>
         </StaggerGrid>
@@ -201,79 +300,133 @@ export function Dashboard() {
           </CardContent>
         </Card>
 
-        {/* 4 Interactive Recharts Visualizations */}
+        {/* Interactive Recharts Visualizations driven strictly by PostgreSQL data */}
         <div className="grid gap-6 lg:grid-cols-2">
           <Card>
             <CardHeader>
               <CardTitle>Monthly Revenue vs Expenses</CardTitle>
-              <CardDescription>6-month sample INR trend (Demonstration Data)</CardDescription>
+              <CardDescription>Live INR figures from PostgreSQL ledger &amp; profile</CardDescription>
             </CardHeader>
             <CardContent>
-              <RevenueChart data={DEMO_MONTHLY_LEDGER} />
+              {ledgerSeries.length > 0 ? (
+                <RevenueChart data={ledgerSeries} />
+              ) : (
+                <EmptyState
+                  icon={<BarChart3 className="h-5 w-5" />}
+                  title="No ledger periods yet"
+                  description="Record income/expense transactions in Financial Insights to chart real periods."
+                  action={
+                    <Link to="/financial-insights">
+                      <Button size="sm" variant="primary">Add Transaction</Button>
+                    </Link>
+                  }
+                />
+              )}
             </CardContent>
           </Card>
 
           <Card>
             <CardHeader>
               <CardTitle>Business Performance</CardTitle>
-              <CardDescription>Monthly revenue &amp; estimated net profit</CardDescription>
+              <CardDescription>Revenue &amp; estimated operating surplus</CardDescription>
             </CardHeader>
             <CardContent>
-              <ExpenseChart data={DEMO_MONTHLY_LEDGER} />
+              {ledgerSeries.length > 0 ? (
+                <ExpenseChart data={ledgerSeries} />
+              ) : (
+                <EmptyState
+                  icon={<TrendingUp className="h-5 w-5" />}
+                  title="Awaiting financial data"
+                  description="Complete onboarding or add transactions to visualize performance."
+                />
+              )}
             </CardContent>
           </Card>
 
           <Card>
             <CardHeader>
-              <CardTitle>Revenue Distribution</CardTitle>
-              <CardDescription>Breakdown across rural product lines (Sample)</CardDescription>
+              <CardTitle>Expense Breakdown by Category</CardTitle>
+              <CardDescription>Aggregated directly from PostgreSQL expense transactions</CardDescription>
             </CardHeader>
             <CardContent>
-              <RevenueDistributionPie slices={DEMO_REVENUE_DISTRIBUTION} />
+              {categorySlices.length > 0 ? (
+                <RevenueDistributionPie slices={categorySlices} />
+              ) : (
+                <EmptyState
+                  icon={<Wallet className="h-5 w-5" />}
+                  title="No expense categories logged yet"
+                  description="Log expenses under Financial Insights to see category proportions."
+                  action={
+                    <Link to="/financial-insights">
+                      <Button size="sm" variant="outline">Log Expense</Button>
+                    </Link>
+                  }
+                />
+              )}
             </CardContent>
           </Card>
 
           <Card>
             <CardHeader>
               <CardTitle>Financial Growth (Cash Flow)</CardTitle>
-              <CardDescription>Cumulative operating cash reserve trajectory</CardDescription>
+              <CardDescription>Cumulative balance across recorded ledger months</CardDescription>
             </CardHeader>
             <CardContent>
-              <ProfitChart data={DEMO_MONTHLY_LEDGER} />
+              {ledgerSeries.length > 0 ? (
+                <ProfitChart data={ledgerSeries} />
+              ) : (
+                <EmptyState
+                  icon={<IndianRupee className="h-5 w-5" />}
+                  title="No cash flow history yet"
+                  description="Add monthly records or transactions to plot cumulative reserve growth."
+                />
+              )}
             </CardContent>
           </Card>
         </div>
 
-        {/* Insights, Scheme Recommendations & Recent Activities */}
+        {/* Live Scheme Directory & Recent Alerts */}
         <div className="grid gap-6 lg:grid-cols-12">
           <Card className="lg:col-span-6">
             <CardHeader className="flex flex-row items-center justify-between">
               <div>
-                <CardTitle>AI Business Insights &amp; Growth Opportunities</CardTitle>
-                <CardDescription>
-                  Illustrative recommendations based on sample ledger patterns
-                </CardDescription>
+                <CardTitle>Live Workspace Summary &amp; Tools</CardTitle>
+                <CardDescription>Synced with your PostgreSQL enterprise profile</CardDescription>
               </div>
               <Link
                 to="/risk-assessment"
                 className="inline-flex items-center gap-1 text-xs font-medium text-[#16A36A] dark:text-[#35C982] hover:underline"
               >
-                Risk details <ArrowUpRight className="h-3.5 w-3.5" />
+                Run Risk Model <ArrowUpRight className="h-3.5 w-3.5" />
               </Link>
             </CardHeader>
-            <CardContent className="space-y-3">
-              {DEMO_AI_INSIGHTS.map((insight) => (
-                <div
-                  key={insight.id}
-                  className="rounded-lg border border-line bg-surface-subtle/70 p-3.5 space-y-1"
+            <CardContent className="space-y-3 text-xs">
+              <div className="rounded-lg border border-line bg-surface-subtle/70 p-3.5 space-y-1">
+                <p className="font-semibold text-ink">Operating Margin Signal</p>
+                <p className="text-ink-muted leading-relaxed">
+                  Current operating margin is {marginPct}% ({formatINR(estimatedProfit)} surplus/deficit on {formatINR(effectiveRevenue)}).
+                </p>
+              </div>
+              <div className="rounded-lg border border-line bg-surface-subtle/70 p-3.5 space-y-1">
+                <p className="font-semibold text-ink">Document Verification &amp; EVM Integrity</p>
+                <p className="text-ink-muted leading-relaxed">
+                  {documents.length} document(s) currently stored in PostgreSQL ({documents.filter((d) => d.status === "Verified").length} verified).
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-4 pt-1">
+                <Link
+                  to="/business-advisor"
+                  className="inline-flex items-center gap-1.5 text-xs font-medium text-[#16A36A] dark:text-[#35C982] hover:underline"
                 >
-                  <div className="flex items-center justify-between gap-2">
-                    <p className="text-sm font-semibold text-ink">{insight.title}</p>
-                    <StatusBadge tone={insight.tone}>Advisory</StatusBadge>
-                  </div>
-                  <p className="text-xs text-ink-muted leading-relaxed">{insight.description}</p>
-                </div>
-              ))}
+                  <Compass className="h-3.5 w-3.5" /> Hyperlocal Growth Opportunities
+                </Link>
+                <Link
+                  to="/digital-twin"
+                  className="inline-flex items-center gap-1.5 text-xs font-medium text-[#6366F1] hover:underline"
+                >
+                  <BarChart3 className="h-3.5 w-3.5" /> Open Business Digital Twin
+                </Link>
+              </div>
             </CardContent>
           </Card>
 
@@ -281,8 +434,8 @@ export function Dashboard() {
             <Card>
               <CardHeader className="flex flex-row items-center justify-between">
                 <div>
-                  <CardTitle>Scheme Recommendations</CardTitle>
-                  <CardDescription>Reference programs aligned to micro-enterprises</CardDescription>
+                  <CardTitle>PostgreSQL Scheme Directory</CardTitle>
+                  <CardDescription>Verified schemes loaded from backend database</CardDescription>
                 </div>
                 <Link
                   to="/government-schemes"
@@ -292,44 +445,50 @@ export function Dashboard() {
                 </Link>
               </CardHeader>
               <CardContent className="space-y-2.5">
-                {SAMPLE_GOVERNMENT_SCHEMES.slice(0, 2).map((s) => (
-                  <div
-                    key={s.id}
-                    className="flex items-start justify-between gap-3 rounded-lg border border-line bg-surface-subtle/60 p-3 text-xs"
-                  >
-                    <div>
-                      <p className="font-semibold text-ink">{s.name}</p>
-                      <p className="text-ink-muted">{s.department}</p>
+                {schemes.length > 0 ? (
+                  schemes.slice(0, 3).map((s) => (
+                    <div
+                      key={s.id}
+                      className="flex items-start justify-between gap-3 rounded-lg border border-line bg-surface-subtle/60 p-3 text-xs"
+                    >
+                      <div>
+                        <p className="font-semibold text-ink">{s.name}</p>
+                        <p className="text-ink-muted">{s.department}</p>
+                      </div>
+                      <StatusBadge tone="indigo">{s.category}</StatusBadge>
                     </div>
-                    <StatusBadge tone="indigo">{s.category}</StatusBadge>
-                  </div>
-                ))}
-                <Link
-                  to="/business-advisor"
-                  className="inline-flex items-center gap-1.5 pt-1 text-xs font-medium text-[#16A36A] dark:text-[#35C982] hover:underline"
-                >
-                  <Compass className="h-3.5 w-3.5" /> Explore Hyperlocal Growth Opportunities
-                </Link>
+                  ))
+                ) : (
+                  <p className="text-xs text-ink-muted">Loading schemes from PostgreSQL...</p>
+                )}
               </CardContent>
             </Card>
 
             <Card>
               <CardHeader>
-                <CardTitle>Recent Activities</CardTitle>
-                <CardDescription>Latest workspace &amp; verification actions</CardDescription>
+                <CardTitle>Recent Database Notifications</CardTitle>
+                <CardDescription>Live notifications persisted in PostgreSQL</CardDescription>
               </CardHeader>
               <CardContent>
-                <ul className="divide-y divide-line">
-                  {DEMO_RECENT_ACTIVITIES.map((act) => (
-                    <li key={act.id} className="py-2.5 first:pt-0 last:pb-0">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-semibold text-ink">{act.title}</span>
-                        <span className="text-[11px] text-ink-muted">{act.timestamp}</span>
-                      </div>
-                      <p className="mt-0.5 text-xs text-ink-muted">{act.detail}</p>
-                    </li>
-                  ))}
-                </ul>
+                {roleOverview && Array.isArray(roleOverview.recent_alerts) && roleOverview.recent_alerts.length > 0 ? (
+                  <ul className="divide-y divide-line">
+                    {roleOverview.recent_alerts.map((act) => (
+                      <li key={act.id} className="py-2.5 first:pt-0 last:pb-0">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-semibold text-ink">{act.title}</span>
+                          <span className="text-[11px] text-ink-muted">
+                            {act.created_at.slice(0, 16).replace("T", " ")}
+                          </span>
+                        </div>
+                        <p className="mt-0.5 text-xs text-ink-muted">{act.message}</p>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="text-xs text-ink-muted">
+                    No alert notifications recorded in PostgreSQL yet.
+                  </p>
+                )}
               </CardContent>
             </Card>
           </div>

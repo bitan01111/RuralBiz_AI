@@ -1,0 +1,138 @@
+{
+  "model_name": "rural_repayment_behavior",
+  "model_version": "v1.1.0-real",
+  "algorithm": "RandomForestClassifier",
+  "task_type": "binary_classification",
+  "metrics": {
+    "accuracy": 0.7781,
+    "precision": 0.8346,
+    "recall": 0.6937,
+    "f1": 0.7577,
+    "roc_auc": 0.8712
+  },
+  "feature_names": [
+    "Soil_Moisture_Level",
+    "Temperature",
+    "Precipitation",
+    "Humidity",
+    "Weather_Condition",
+    "Transaction_Amount",
+    "Creditworthiness",
+    "Urgency_of_Need",
+    "Loan_Request_Frequency",
+    "Income_Level",
+    "Family_Size",
+    "Rural_Region",
+    "Soil_Temperature_Interaction",
+    "Credit_Income_Ratio"
+  ],
+  "eda_summary": {
+    "row_count": 1600,
+    "column_count": 15,
+    "missing_values": 0,
+    "numeric_summary": {
+      "Soil_Moisture_Level": {
+        "mean": -0.0437,
+        "std": 0.9518,
+        "min": -1.6631,
+        "max": 1.7448
+      },
+      "Temperature": {
+        "mean": 0.0044,
+        "std": 0.9699,
+        "min": -1.7251,
+        "max": 1.686
+      },
+      "Precipitation": {
+        "mean": 0.0456,
+        "std": 0.9799,
+        "min": -1.7292,
+        "max": 1.7052
+      },
+      "Humidity": {
+        "mean": -0.0344,
+        "std": 0.9672,
+        "min": -1.7102,
+        "max": 1.7782
+      },
+      "Weather_Condition": {
+        "mean": 0.8781,
+        "std": 0.7918,
+        "min": 0.0,
+        "max": 2.0
+      },
+      "Transaction_Amount": {
+        "mean": 0.0254,
+        "std": 0.9573,
+        "min": -1.7052,
+        "max": 1.7525
+      },
+      "Creditworthiness": {
+        "mean": 0.0602,
+        "std": 0.9587,
+        "min": -1.7044,
+        "max": 1.7273
+      },
+      "Urgency_of_Need": {
+        "mean": 0.9169,
+        "std": 0.7953,
+        "min": 0.0,
+        "max": 2.0
+      },
+      "Loan_Request_Frequency": {
+        "mean": 0.0157,
+        "std": 0.9551,
+        "min": -1.6866,
+        "max": 1.8392
+      },
+      "Income_Level": {
+        "mean": 0.0186,
+        "std": 0.9832,
+        "min": -1.7751,
+        "max": 1.7969
+      },
+      "Family_Size": {
+        "mean": -0.0146,
+        "std": 0.9439,
+        "min": -1.5137,
+        "max": 1.5037
+      },
+      "Rural_Region": {
+        "mean": 1.9156,
+        "std": 1.4039,
+        "min": 0.0,
+        "max": 4.0
+      }
+    },
+    "is_synthetic": false,
+    "target_distribution": {
+      "1": 800,
+      "0": 800
+    },
+    "source": "private_datasets/rural_financial_resource/rural_financial_resource_allocation.csv"
+  },
+  "comparison_results": [
+    {
+      "algorithm": "LogisticRegression",
+      "accuracy": 0.5406,
+      "precision": 0.5419,
+      "recall": 0.525,
+      "f1": 0.5333,
+      "roc_auc": 0.5773
+    },
+    {
+      "algorithm": "RandomForestClassifier",
+      "accuracy": 0.7781,
+      "precision": 0.8346,
+      "recall": 0.6937,
+      "f1": 0.7577,
+      "roc_auc": 0.8712
+    }
+  ],
+  "artifact_path": "C:\\Users\\HP\\Desktop\\RuralBliz_AI\\ai_engine\\model_registry\\artifacts\\rural_repayment_behavior_v1.1.0-real.joblib",
+  "is_synthetic_training_data": true,
+  "trained_at": "2026-12-16T17:33:05.537901+00:00",
+  "extra": {
+    "is_synthetic_training_data": false
+  }
+}

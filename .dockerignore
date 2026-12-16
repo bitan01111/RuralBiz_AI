@@ -1,0 +1,15 @@
+# Exclude private datasets, local environments, and binary artifacts from Docker contexts
+.git/
+.venv/
+venv/
+node_modules/
+private_datasets/
+backend/private_storage/
+ai_engine/model_registry/artifacts/*.joblib
+ai_engine/model_registry/artifacts/*.db
+*.db
+*.sqlite
+*.sqlite3
+.env
+.env.*
+!.env.example

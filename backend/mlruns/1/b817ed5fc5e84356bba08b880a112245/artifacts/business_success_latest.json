@@ -1,0 +1,126 @@
+{
+  "model_name": "business_success",
+  "model_version": "v1.0.1",
+  "algorithm": "LogisticRegression",
+  "task_type": "binary_classification",
+  "metrics": {
+    "accuracy": 0.9,
+    "precision": 0.9065,
+    "recall": 0.9798,
+    "f1": 0.9417,
+    "roc_auc": 0.9336,
+    "cv_f1_mean": 0.9447
+  },
+  "feature_names": [
+    "initial_investment",
+    "monthly_revenue",
+    "monthly_expenses",
+    "employees",
+    "years_numeric",
+    "digital_upi_share",
+    "seasonality_index"
+  ],
+  "eda_summary": {
+    "row_count": 600,
+    "column_count": 8,
+    "missing_values": 0,
+    "numeric_summary": {
+      "initial_investment": {
+        "mean": 243354.4863,
+        "std": 117664.7816,
+        "min": 42226.23,
+        "max": 449632.94
+      },
+      "monthly_revenue": {
+        "mean": 168616.2123,
+        "std": 78132.9943,
+        "min": 35137.47,
+        "max": 299846.81
+      },
+      "monthly_expenses": {
+        "mean": 138273.9372,
+        "std": 71126.0671,
+        "min": 21391.15,
+        "max": 320246.95
+      },
+      "employees": {
+        "mean": 5.8933,
+        "std": 3.1457,
+        "min": 1.0,
+        "max": 11.0
+      },
+      "years_numeric": {
+        "mean": 5.1824,
+        "std": 2.7945,
+        "min": 0.34,
+        "max": 10.0
+      },
+      "digital_upi_share": {
+        "mean": 0.4372,
+        "std": 0.2344,
+        "min": 0.051,
+        "max": 0.85
+      },
+      "seasonality_index": {
+        "mean": 1.0288,
+        "std": 0.1871,
+        "min": 0.7,
+        "max": 1.35
+      },
+      "success": {
+        "mean": 0.825,
+        "std": 0.38,
+        "min": 0.0,
+        "max": 1.0
+      }
+    },
+    "is_synthetic": true,
+    "target_distribution": {
+      "1": 495,
+      "0": 105
+    }
+  },
+  "comparison_results": [
+    {
+      "algorithm": "LogisticRegression",
+      "accuracy": 0.9,
+      "precision": 0.9065,
+      "recall": 0.9798,
+      "f1": 0.9417,
+      "roc_auc": 0.9336,
+      "cv_f1_mean": 0.9447
+    },
+    {
+      "algorithm": "RandomForestClassifier",
+      "accuracy": 0.8417,
+      "precision": 0.8509,
+      "recall": 0.9798,
+      "f1": 0.9108,
+      "roc_auc": 0.8139,
+      "cv_f1_mean": 0.9126
+    },
+    {
+      "algorithm": "XGBClassifier",
+      "accuracy": 0.875,
+      "precision": 0.875,
+      "recall": 0.9899,
+      "f1": 0.9289,
+      "roc_auc": 0.9375,
+      "cv_f1_mean": 0.9352
+    }
+  ],
+  "artifact_path": "C:\\Users\\HP\\Desktop\\RuralBliz_AI\\ai_engine\\model_registry\\artifacts\\business_success_v1.0.1.joblib",
+  "is_synthetic_training_data": true,
+  "trained_at": "2026-12-15T16:40:02.518216+00:00",
+  "extra": {
+    "feature_importance": {
+      "monthly_expenses": 0.403,
+      "monthly_revenue": 0.3658,
+      "years_numeric": 0.1187,
+      "digital_upi_share": 0.0809,
+      "seasonality_index": 0.0166,
+      "employees": 0.0104,
+      "initial_investment": 0.0046
+    }
+  }
+}

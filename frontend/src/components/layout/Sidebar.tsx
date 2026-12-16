@@ -7,6 +7,7 @@ import {
   ChevronLeft,
   ChevronRight,
   FileCheck2,
+  Layers,
   LayoutDashboard,
   LogOut,
   MessageSquare,
@@ -39,6 +40,7 @@ const NAV_GROUPS = [
     label: "Finance & Risk",
     items: [
       { to: "/financial-insights", label: "Financial Insights", icon: BarChart3 },
+      { to: "/digital-twin", label: "Digital Twin", icon: Layers },
       { to: "/risk-assessment", label: "Risk Assessment", icon: ShieldAlert },
     ],
   },

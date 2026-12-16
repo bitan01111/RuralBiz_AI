@@ -9,6 +9,8 @@ from dataclasses import asdict, dataclass
 import math
 from typing import Any, Dict, List
 
+from ai_engine.data_loaders import lookup_district_crop_weather, lookup_district_demand_profile
+
 
 @dataclass(frozen=True)
 class OpportunityTemplate:
@@ -150,6 +152,8 @@ def score_hyperlocal_opportunities(
     sector_norm = preferred_sector.strip().lower()
     state_norm = state.strip().lower()
 
+    demand_profile = lookup_district_demand_profile(state, district)
+
     ranked: List[Dict[str, Any]] = []
     for tmpl in REGIONAL_OPPORTUNITY_CATALOG:
         # Capital fit (0 - 40 pts)
@@ -170,9 +174,19 @@ def score_hyperlocal_opportunities(
                 "consider MUDRA/PMEGP credit support"
             )
 
-        # Regional alignment (0 - 25 pts)
+        # Regional alignment (0 - 25 pts) + calibrated district demand adjustment
         state_match = any(s.lower() == state_norm for s in tmpl.favored_states)
         region_score = 25.0 if state_match else 14.0
+        if demand_profile:
+            sec_low = tmpl.sector.lower()
+            idx_key = (
+                "dairy" if "dairy" in sec_low else
+                "retail" if "retail" in sec_low else
+                "food" if "food" in sec_low else
+                "equipment" if "equipment" in sec_low else
+                "artisan"
+            )
+            region_score = round(0.5 * region_score + 0.5 * (demand_profile[idx_key] * 0.25), 1)
 
         # Resource overlap (0 - 25 pts)
         if resources_norm:
@@ -206,15 +220,37 @@ def score_hyperlocal_opportunities(
             }
         )
 
+    geo_stats = lookup_district_crop_weather(state, district)
+    crop_suffix = ""
+    if geo_stats:
+        crops_fmt = ", ".join(
+            f"{crop} ({yld:.0f} kg/ha)"
+            for crop, yld in geo_stats["top_crops_avg_yield_kg_ha"].items()
+        )
+        crop_suffix = (
+            f" Historical telemetry ({geo_stats['match_scope']} match: "
+            f"{geo_stats['avg_rainfall_mm']} mm rainfall, {geo_stats['avg_temperature_c']} °C, "
+            f"top crops: {crops_fmt})."
+        )
+
     ranked.sort(key=lambda item: item["fit_score"], reverse=True)
+    if crop_suffix:
+        for item in ranked:
+            if any(k in item["sector"].lower() for k in ("agri", "dairy", "food", "cold")):
+                item["demand_drivers"] = f"{item['demand_drivers']}{crop_suffix}"
+
     return {
         "state": state,
         "district": district,
         "available_capital_inr": available_capital_inr,
         "is_synthetic_benchmark": True,
         "benchmark_notice": (
-            "Opportunity fit scores use deterministic reference benchmarks "
-            "(synthetic baseline) until district-level survey feeds are connected."
+            "Capital & profit figures remain benchmark estimates; "
+            + (
+                f"district crop & weather stats loaded from local historical dataset ({geo_stats['records_matched']} records)."
+                if geo_stats
+                else "synthetic baseline active (private district dataset not mounted)."
+            )
         ),
         "opportunities": ranked,
     }

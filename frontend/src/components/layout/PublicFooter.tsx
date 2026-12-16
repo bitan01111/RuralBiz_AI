@@ -139,11 +139,12 @@ export function PublicFooter() {
             on blockchains—only cryptographic SHA-256 fingerprints are recorded.
           </li>
           <li>
-            Prototype and offline sessions use browser local storage without transmitting sensitive
-            national ID numbers.
+            Authenticated sessions store user credentials, consent records, and business ledgers
+            in PostgreSQL with JWT rotation and RBAC ownership isolation.
           </li>
           <li>
-            Production APIs enforce consent records, JWT rotation, and RBAC ownership isolation.
+            Uploaded documents undergo private OCR extraction and PII masking before SHA-256
+            fingerprints are anchored on-chain.
           </li>
         </ul>
       </Modal>

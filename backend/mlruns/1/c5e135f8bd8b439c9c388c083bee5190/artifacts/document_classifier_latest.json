@@ -1,0 +1,47 @@
+{
+  "model_name": "document_classifier",
+  "model_version": "v1.0.0",
+  "algorithm": "Tfidf_LogisticRegression",
+  "task_type": "nlp_document_classification",
+  "metrics": {
+    "accuracy": 1.0,
+    "precision_macro": 1.0,
+    "recall_macro": 1.0,
+    "f1_macro": 1.0
+  },
+  "feature_names": [
+    "tfidf_unigrams_bigrams"
+  ],
+  "eda_summary": {
+    "row_count": 144,
+    "class_distribution": {
+      "Income Records": 24,
+      "Business Registration Certificate": 24,
+      "Bank Statements": 24,
+      "Aadhaar-Related Business Documentation (Masked Only)": 24,
+      "FSSAI / Trade License": 24,
+      "PAN-Related Business Documentation": 24
+    },
+    "is_synthetic_training_data": true
+  },
+  "comparison_results": [
+    {
+      "algorithm": "Tfidf_LogisticRegression",
+      "accuracy": 1.0,
+      "precision_macro": 1.0,
+      "recall_macro": 1.0,
+      "f1_macro": 1.0
+    },
+    {
+      "algorithm": "Tfidf_MultinomialNB",
+      "accuracy": 1.0,
+      "precision_macro": 1.0,
+      "recall_macro": 1.0,
+      "f1_macro": 1.0
+    }
+  ],
+  "artifact_path": "C:\\Users\\HP\\Desktop\\RuralBliz_AI\\ai_engine\\model_registry\\artifacts\\document_classifier_v1.0.0.joblib",
+  "is_synthetic_training_data": true,
+  "trained_at": "2026-12-15T15:59:22.182592+00:00",
+  "extra": {}
+}

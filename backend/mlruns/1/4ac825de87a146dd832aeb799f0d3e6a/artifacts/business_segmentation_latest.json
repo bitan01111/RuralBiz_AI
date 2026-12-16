@@ -1,0 +1,72 @@
+{
+  "model_name": "business_segmentation",
+  "model_version": "v1.0.1",
+  "algorithm": "KMeans(k=3)",
+  "task_type": "clustering",
+  "metrics": {
+    "silhouette_score": 0.2636,
+    "n_clusters": 3
+  },
+  "feature_names": [
+    "initial_investment",
+    "monthly_revenue",
+    "monthly_expenses",
+    "employees"
+  ],
+  "eda_summary": {
+    "row_count": 600,
+    "column_count": 4,
+    "missing_values": 0,
+    "numeric_summary": {
+      "initial_investment": {
+        "mean": 243354.4863,
+        "std": 117664.7816,
+        "min": 42226.23,
+        "max": 449632.94
+      },
+      "monthly_revenue": {
+        "mean": 168616.2123,
+        "std": 78132.9943,
+        "min": 35137.47,
+        "max": 299846.81
+      },
+      "monthly_expenses": {
+        "mean": 138273.9372,
+        "std": 71126.0671,
+        "min": 21391.15,
+        "max": 320246.95
+      },
+      "employees": {
+        "mean": 5.8933,
+        "std": 3.1457,
+        "min": 1.0,
+        "max": 11.0
+      }
+    },
+    "is_synthetic": true
+  },
+  "comparison_results": [
+    {
+      "algorithm": "KMeans(k=3)",
+      "silhouette_score": 0.2636
+    },
+    {
+      "algorithm": "KMeans(k=4)",
+      "silhouette_score": 0.2592
+    },
+    {
+      "algorithm": "KMeans(k=5)",
+      "silhouette_score": 0.2539
+    }
+  ],
+  "artifact_path": "C:\\Users\\HP\\Desktop\\RuralBliz_AI\\ai_engine\\model_registry\\artifacts\\business_segmentation_v1.0.1.joblib",
+  "is_synthetic_training_data": true,
+  "trained_at": "2026-12-15T17:34:00.793245+00:00",
+  "extra": {
+    "cluster_labels": {
+      "1": "High-Surplus Growth Micro-Enterprise",
+      "2": "Balanced Daily-Turnover Enterprise",
+      "0": "Working-Capital Constrained Enterprise"
+    }
+  }
+}

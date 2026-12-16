@@ -14,8 +14,9 @@ const INPUT_CLASS =
   "h-9 w-full rounded-lg border border-line bg-surface px-3 text-sm text-ink focus:border-[#16865B] focus:outline-none";
 
 export function Profile() {
-  const { user, activeRole, accessToken, authMode, updateProfile, updateSettings } = useAppState();
+  const { user, activeRole, accessToken, updateProfile, updateSettings } = useAppState();
   const { showToast } = useToast();
+  const [saving, setSaving] = React.useState(false);
 
   const [form, setForm] = React.useState({
     fullName: user.fullName,
@@ -27,29 +28,59 @@ export function Profile() {
     preferredLanguage: user.preferredLanguage,
   });
 
+  React.useEffect(() => {
+    setForm({
+      fullName: user.fullName,
+      email: user.email,
+      phone: user.phone,
+      businessName: user.businessName,
+      businessCategory: user.businessCategory,
+      businessLocation: user.businessLocation,
+      preferredLanguage: user.preferredLanguage,
+    });
+  }, [
+    user.fullName,
+    user.email,
+    user.phone,
+    user.businessName,
+    user.businessCategory,
+    user.businessLocation,
+    user.preferredLanguage,
+  ]);
+
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (authMode === "api" && accessToken) {
-      try {
-        await authApi.updateMe(accessToken, {
-          full_name: form.fullName,
-          phone: form.phone,
-          preferred_language: form.preferredLanguage,
+    if (!accessToken) return;
+    setSaving(true);
+    try {
+      await authApi.updateMe(accessToken, {
+        full_name: form.fullName,
+        phone: form.phone,
+        preferred_language: form.preferredLanguage,
+      });
+      if (user.businessId) {
+        await authApi.updateBusiness(accessToken, user.businessId, {
+          name: form.businessName,
+          category: form.businessCategory,
+          location: form.businessLocation,
         });
-      } catch {
-        // Fallback to local state update
       }
+      updateProfile(form);
+      updateSettings({ language: form.preferredLanguage });
+      showToast({
+        title: "Profile synced with PostgreSQL",
+        description: "Personal and business updates saved to the live database.",
+        tone: "success",
+      });
+    } catch {
+      showToast({
+        title: "Failed to save profile",
+        description: "Please verify your connection to the backend API.",
+        tone: "error",
+      });
+    } finally {
+      setSaving(false);
     }
-    updateProfile(form);
-    updateSettings({ language: form.preferredLanguage });
-    showToast({
-      title: "Profile updated",
-      description:
-        authMode === "api" && accessToken
-          ? "Saved to backend API and local workspace."
-          : "Saved to browser storage for your workspace.",
-      tone: "success",
-    });
   };
 
   return (
@@ -63,8 +94,8 @@ export function Profile() {
           title="Entrepreneur & Business Profile"
           description="Manage personal contact details, enterprise category, location, and preferred language."
           badge={
-            <StatusBadge tone={authMode === "api" ? "success" : "neutral"}>
-              {authMode === "api" ? "API Synced" : "Local Demo"}
+            <StatusBadge tone="success">
+              PostgreSQL Synced
             </StatusBadge>
           }
         />
@@ -195,7 +226,7 @@ export function Profile() {
                 </div>
 
                 <div className="sm:col-span-2 pt-2">
-                  <Button type="submit" variant="primary">
+                  <Button type="submit" variant="primary" isLoading={saving}>
                     <Save className="h-4 w-4" /> Save Profile Changes
                   </Button>
                 </div>

@@ -1,14 +1,14 @@
 import * as React from "react";
-import {
-  DEMO_BUSINESS_SUMMARY,
-  DEMO_DOCUMENTS,
-  type DocumentRecord,
-} from "@/data/mockData";
+import type { DocumentRecord } from "@/data/mockData";
+import { ApiError } from "@/lib/api";
+import { authApi, type BackendBusiness, type BackendUserProfile } from "@/services/authService";
+import { documentApi } from "@/services/documentService";
 
 export type UserRole = "Entrepreneur" | "Advisor" | "Admin";
 export type SupportedLanguage = "English" | "Hindi" | "Bengali" | "Assamese" | "Odia";
 
 export interface UserProfile {
+  businessId: string | null;
   fullName: string;
   email: string;
   phone: string;
@@ -38,14 +38,14 @@ export interface AppSettings {
 
 interface AppStateContextValue {
   isAuthenticated: boolean;
-  authMode: "api" | "demo";
+  authMode: "api";
   accessToken: string | null;
   refreshToken: string | null;
   activeRole: UserRole;
-  setActiveRole: (role: UserRole) => void;
   user: UserProfile;
   settings: AppSettings;
   documents: DocumentRecord[];
+  syncingWorkspace: boolean;
   globalSearch: string;
   setGlobalSearch: (q: string) => void;
   loginWithTokens: (params: {
@@ -58,9 +58,9 @@ interface AppStateContextValue {
     district: string;
     preferredLanguage: SupportedLanguage;
     role?: string;
+    business?: BackendBusiness | null;
   }) => void;
-  loginDemo: (email: string) => void;
-  registerDemo: (payload: Partial<UserProfile>) => void;
+  refreshWorkspace: (tokenOverride?: string) => Promise<void>;
   logout: () => void;
   updateProfile: (updates: Partial<UserProfile>) => void;
   updateSettings: (updates: Partial<AppSettings>) => void;
@@ -69,25 +69,26 @@ interface AppStateContextValue {
   removeDocument: (id: string) => void;
 }
 
-const STORAGE_KEY = "ruralbiz_ai_frontend_state_v1";
+const STORAGE_KEY = "ruralbiz_ai_frontend_state_v2";
 
-const DEFAULT_USER: UserProfile = {
-  fullName: DEMO_BUSINESS_SUMMARY.ownerName,
-  email: "kavita.devi@ruralbiz-demo.in",
-  phone: "+91 98XXX X4210",
+const EMPTY_USER: UserProfile = {
+  businessId: null,
+  fullName: "",
+  email: "",
+  phone: "",
   state: "Uttar Pradesh",
-  district: "Barabanki",
-  preferredLanguage: "Hindi",
-  businessName: DEMO_BUSINESS_SUMMARY.businessName,
-  businessCategory: DEMO_BUSINESS_SUMMARY.category,
+  district: "",
+  preferredLanguage: "English",
+  businessName: "",
+  businessCategory: "",
   businessType: "Sole Proprietorship",
-  businessLocation: DEMO_BUSINESS_SUMMARY.location,
-  yearsOfOperation: "3–5 years",
-  initialInvestment: 250000,
-  monthlyRevenue: DEMO_BUSINESS_SUMMARY.monthlyRevenue,
-  monthlyExpenses: DEMO_BUSINESS_SUMMARY.monthlyExpenses,
-  employees: 3,
-  goals: ["Increase revenue", "Apply for government schemes", "Improve financial management"],
+  businessLocation: "",
+  yearsOfOperation: "1-3 years",
+  initialInvestment: 0,
+  monthlyRevenue: 0,
+  monthlyExpenses: 0,
+  employees: 1,
+  goals: [],
 };
 
 const DEFAULT_SETTINGS: AppSettings = {
@@ -101,9 +102,47 @@ const DEFAULT_SETTINGS: AppSettings = {
 
 const AppStateContext = React.createContext<AppStateContextValue | undefined>(undefined);
 
+function mapRole(role?: string): UserRole {
+  if (role === "Advisor") return "Advisor";
+  if (role === "Super Admin" || role === "Document Verifier" || role === "Admin") return "Admin";
+  return "Entrepreneur";
+}
+
+function mergeBackendProfile(
+  prev: UserProfile,
+  backendUser?: BackendUserProfile | null,
+  business?: BackendBusiness | null,
+): UserProfile {
+  if (!backendUser) return prev;
+  return {
+    ...prev,
+    fullName: backendUser.full_name,
+    email: backendUser.email,
+    phone: backendUser.phone || prev.phone,
+    state: backendUser.state || prev.state,
+    district: backendUser.district || prev.district,
+    preferredLanguage:
+      (backendUser.preferred_language as SupportedLanguage) || prev.preferredLanguage,
+    ...(business
+      ? {
+          businessId: business.id,
+          businessName: business.name,
+          businessCategory: business.category,
+          businessType: business.business_type,
+          businessLocation: business.location,
+          yearsOfOperation: business.years_of_operation,
+          initialInvestment: business.initial_investment,
+          monthlyRevenue: business.monthly_revenue,
+          monthlyExpenses: business.monthly_expenses,
+          employees: business.employees,
+          goals: business.goals ?? [],
+        }
+      : {}),
+  };
+}
+
 function loadPersistedState(): {
   isAuthenticated: boolean;
-  authMode: "api" | "demo";
   accessToken: string | null;
   refreshToken: string | null;
   activeRole: UserRole;
@@ -116,36 +155,34 @@ function loadPersistedState(): {
     if (!raw) {
       return {
         isAuthenticated: false,
-        authMode: "demo",
         accessToken: null,
         refreshToken: null,
         activeRole: "Entrepreneur",
-        user: DEFAULT_USER,
+        user: EMPTY_USER,
         settings: DEFAULT_SETTINGS,
-        documents: DEMO_DOCUMENTS,
+        documents: [],
       };
     }
     const parsed = JSON.parse(raw);
+    const hasToken = Boolean(parsed.isAuthenticated && parsed.accessToken);
     return {
-      isAuthenticated: Boolean(parsed.isAuthenticated),
-      authMode: parsed.authMode === "api" ? "api" : "demo",
-      accessToken: parsed.accessToken ?? null,
-      refreshToken: parsed.refreshToken ?? null,
+      isAuthenticated: hasToken,
+      accessToken: hasToken ? parsed.accessToken : null,
+      refreshToken: hasToken ? parsed.refreshToken ?? null : null,
       activeRole: parsed.activeRole ?? "Entrepreneur",
-      user: { ...DEFAULT_USER, ...(parsed.user ?? {}) },
+      user: hasToken ? { ...EMPTY_USER, ...(parsed.user ?? {}) } : EMPTY_USER,
       settings: { ...DEFAULT_SETTINGS, ...(parsed.settings ?? {}) },
-      documents: Array.isArray(parsed.documents) ? parsed.documents : DEMO_DOCUMENTS,
+      documents: hasToken && Array.isArray(parsed.documents) ? parsed.documents : [],
     };
   } catch {
     return {
       isAuthenticated: false,
-      authMode: "demo",
       accessToken: null,
       refreshToken: null,
       activeRole: "Entrepreneur",
-      user: DEFAULT_USER,
+      user: EMPTY_USER,
       settings: DEFAULT_SETTINGS,
-      documents: DEMO_DOCUMENTS,
+      documents: [],
     };
   }
 }
@@ -153,13 +190,13 @@ function loadPersistedState(): {
 export function AppStateProvider({ children }: { children: React.ReactNode }) {
   const initial = React.useMemo(() => loadPersistedState(), []);
   const [isAuthenticated, setIsAuthenticated] = React.useState(initial.isAuthenticated);
-  const [authMode, setAuthMode] = React.useState<"api" | "demo">(initial.authMode);
   const [accessToken, setAccessToken] = React.useState<string | null>(initial.accessToken);
   const [refreshToken, setRefreshToken] = React.useState<string | null>(initial.refreshToken);
   const [activeRole, setActiveRole] = React.useState<UserRole>(initial.activeRole);
   const [user, setUser] = React.useState<UserProfile>(initial.user);
   const [settings, setSettings] = React.useState<AppSettings>(initial.settings);
   const [documents, setDocuments] = React.useState<DocumentRecord[]>(initial.documents);
+  const [syncingWorkspace, setSyncingWorkspace] = React.useState(false);
   const [globalSearch, setGlobalSearch] = React.useState("");
 
   React.useEffect(() => {
@@ -168,7 +205,6 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
         STORAGE_KEY,
         JSON.stringify({
           isAuthenticated,
-          authMode,
           accessToken,
           refreshToken,
           activeRole,
@@ -180,7 +216,67 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     } catch {
       // Ignore storage quota errors in restricted environments
     }
-  }, [isAuthenticated, authMode, accessToken, refreshToken, activeRole, user, settings, documents]);
+  }, [isAuthenticated, accessToken, refreshToken, activeRole, user, settings, documents]);
+
+  const logout = React.useCallback(() => {
+    setIsAuthenticated(false);
+    setAccessToken(null);
+    setRefreshToken(null);
+    setActiveRole("Entrepreneur");
+    setUser(EMPTY_USER);
+    setDocuments([]);
+  }, []);
+
+  const refreshWorkspace = React.useCallback(
+    async (tokenOverride?: string) => {
+      const token = tokenOverride ?? accessToken;
+      if (!token) return;
+      setSyncingWorkspace(true);
+      try {
+        const [meRes, businesses] = await Promise.all([
+          authApi.getMe(token),
+          authApi.listBusinesses(token),
+        ]);
+        const bizList = Array.isArray(businesses) ? businesses : [];
+        const primary = bizList.find((b) => b.is_primary) ?? bizList[0] ?? null;
+        if (meRes?.user) {
+          setUser((prev) => mergeBackendProfile(prev, meRes.user, primary));
+          setActiveRole(mapRole(meRes.user.role));
+        }
+        try {
+          const docs = await documentApi.list(token);
+          if (Array.isArray(docs)) setDocuments(docs);
+        } catch {
+          // Documents may stay empty if user has none or lacks verifier scope
+        }
+      } catch (err) {
+        if (err instanceof ApiError && err.status === 401 && refreshToken && !tokenOverride) {
+          try {
+            const refreshed = await authApi.refresh(refreshToken);
+            setAccessToken(refreshed.access_token);
+            setRefreshToken(refreshed.refresh_token);
+            const businesses = await authApi.listBusinesses(refreshed.access_token);
+            const primary = businesses.find((b) => b.is_primary) ?? businesses[0] ?? null;
+            setUser((prev) => mergeBackendProfile(prev, refreshed.user, primary));
+            setActiveRole(mapRole(refreshed.user.role));
+          } catch {
+            logout();
+          }
+        }
+      } finally {
+        setSyncingWorkspace(false);
+      }
+    },
+    [accessToken, refreshToken, logout],
+  );
+
+  React.useEffect(() => {
+    if (isAuthenticated && accessToken) {
+      void refreshWorkspace(accessToken);
+    }
+    // Hydrate once on session startup or token login
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [accessToken, isAuthenticated]);
 
   const loginWithTokens = React.useCallback(
     (params: {
@@ -193,56 +289,39 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       district: string;
       preferredLanguage: SupportedLanguage;
       role?: string;
+      business?: BackendBusiness | null;
     }) => {
       setAccessToken(params.accessToken);
       setRefreshToken(params.refreshToken);
-      setAuthMode("api");
-      setUser((prev) => ({
-        ...prev,
+      setUser({
+        ...EMPTY_USER,
         email: params.email,
         fullName: params.fullName,
-        phone: params.phone || prev.phone,
-        state: params.state || prev.state,
-        district: params.district || prev.district,
-        preferredLanguage: params.preferredLanguage || prev.preferredLanguage,
-      }));
-      if (params.role === "Advisor") setActiveRole("Advisor");
-      else if (params.role === "Super Admin") setActiveRole("Admin");
-      else setActiveRole("Entrepreneur");
+        phone: params.phone || "",
+        state: params.state || "",
+        district: params.district || "",
+        preferredLanguage: params.preferredLanguage || "English",
+        ...(params.business
+          ? {
+              businessId: params.business.id,
+              businessName: params.business.name,
+              businessCategory: params.business.category,
+              businessType: params.business.business_type,
+              businessLocation: params.business.location,
+              yearsOfOperation: params.business.years_of_operation,
+              initialInvestment: params.business.initial_investment,
+              monthlyRevenue: params.business.monthly_revenue,
+              monthlyExpenses: params.business.monthly_expenses,
+              employees: params.business.employees,
+              goals: params.business.goals ?? [],
+            }
+          : {}),
+      });
+      setActiveRole(mapRole(params.role));
       setIsAuthenticated(true);
     },
     [],
   );
-
-  const loginDemo = React.useCallback((email: string) => {
-    setAuthMode("demo");
-    setAccessToken(null);
-    setRefreshToken(null);
-    setUser((prev) => ({ ...prev, email: email || prev.email }));
-    setIsAuthenticated(true);
-  }, []);
-
-  const registerDemo = React.useCallback((payload: Partial<UserProfile>) => {
-    setAuthMode("demo");
-    setAccessToken(null);
-    setRefreshToken(null);
-    setUser((prev) => ({
-      ...prev,
-      ...payload,
-      businessLocation:
-        payload.district && payload.state
-          ? `${payload.district} District, ${payload.state}`
-          : prev.businessLocation,
-    }));
-    setIsAuthenticated(true);
-  }, []);
-
-  const logout = React.useCallback(() => {
-    setIsAuthenticated(false);
-    setAuthMode("demo");
-    setAccessToken(null);
-    setRefreshToken(null);
-  }, []);
 
   const updateProfile = React.useCallback((updates: Partial<UserProfile>) => {
     setUser((prev) => ({ ...prev, ...updates }));
@@ -265,20 +344,12 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
             ? {
                 ...doc,
                 status,
-                transactionHash:
-                  status === "Verified"
-                    ? `0xdemo${doc.recordHash.slice(0, 56)}`
-                    : doc.transactionHash,
-                verifiedBy:
-                  status === "Verified"
-                    ? "Simulated Verifier Review (Demo)"
-                    : doc.verifiedBy,
                 auditTrail: [
                   ...doc.auditTrail,
                   {
                     timestamp: now,
-                    event: `Status updated to ${status} (Demo workflow)`,
-                    actor: "Verifier / Demo Flow",
+                    event: `Status updated to ${status}`,
+                    actor: "Verifier",
                   },
                 ],
               }
@@ -297,19 +368,18 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     <AppStateContext.Provider
       value={{
         isAuthenticated,
-        authMode,
+        authMode: "api",
         accessToken,
         refreshToken,
         activeRole,
-        setActiveRole,
         user,
         settings,
         documents,
+        syncingWorkspace,
         globalSearch,
         setGlobalSearch,
         loginWithTokens,
-        loginDemo,
-        registerDemo,
+        refreshWorkspace,
         logout,
         updateProfile,
         updateSettings,

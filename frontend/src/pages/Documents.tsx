@@ -1,14 +1,20 @@
 import * as React from "react";
-import { CheckCircle2, FileText, ShieldCheck, Trash2, UploadCloud } from "lucide-react";
+import { CheckCircle2, FileText, ShieldAlert, ShieldCheck, Trash2, UploadCloud } from "lucide-react";
 import { Button } from "@/components/common/Button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/common/Card";
+import { EmptyState } from "@/components/common/EmptyState";
 import { PageHeader } from "@/components/common/PageHeader";
 import { StatusBadge } from "@/components/common/StatusBadge";
 import { DashboardLayout } from "@/components/layout/DashboardLayout";
 import { useAppState } from "@/context/AppStateContext";
 import { useToast } from "@/context/ToastContext";
 import type { DocumentRecord } from "@/data/mockData";
-import { createDemoDocumentRecord } from "@/services/documentService";
+import {
+  computeFileSha256Hex,
+  documentApi,
+  type IntegrityCheckResult,
+} from "@/services/documentService";
+import { resolveActiveBusinessId } from "@/services/financeMlService";
 
 const DOC_TYPES = [
   "Business Registration Certificate",
@@ -16,32 +22,69 @@ const DOC_TYPES = [
   "Aadhaar-Related Business Documentation (Masked Only)",
   "Bank Statements",
   "Income Records",
+  "FSSAI / Trade License",
   "Other Supporting Document",
 ];
 
 const WORKFLOW_STEPS = [
   "Upload Document",
   "Validation",
-  "Verification",
-  "Blockchain Record (Demo)",
+  "OCR & Classification",
+  "Blockchain Record",
   "Verified Status",
 ];
 
 export function Documents() {
-  const { documents, addDocument, updateDocumentStatus, removeDocument } = useAppState();
+  const { user, documents, accessToken, refreshWorkspace } = useAppState();
   const { showToast } = useToast();
 
   const [docType, setDocType] = React.useState(DOC_TYPES[0]);
   const [stagedFile, setStagedFile] = React.useState<File | null>(null);
-  const [selectedDoc, setSelectedDoc] = React.useState<DocumentRecord>(documents[0]);
+  const [apiDocs, setApiDocs] = React.useState<DocumentRecord[]>(documents);
+  const [businessId, setBusinessId] = React.useState<string | null>(user.businessId);
+  const activeDocs = apiDocs;
+  const [selectedDoc, setSelectedDoc] = React.useState<DocumentRecord | undefined>(activeDocs[0]);
   const [uploadProgress, setUploadProgress] = React.useState(0);
+  const [integrityInput, setIntegrityInput] = React.useState("");
+  const [integrityResult, setIntegrityResult] = React.useState<IntegrityCheckResult | null>(null);
+  const [docAlerts, setDocAlerts] = React.useState<
+    { document_id: string; file_name: string; expiry_alert: string; missing_fields: string[] }[]
+  >([]);
   const fileInputRef = React.useRef<HTMLInputElement | null>(null);
 
   React.useEffect(() => {
-    if (!documents.find((d) => d.id === selectedDoc?.id) && documents.length > 0) {
-      setSelectedDoc(documents[0]);
+    if (!accessToken) return;
+    let active = true;
+    const bizPromise = user.businessId
+      ? Promise.resolve(user.businessId)
+      : resolveActiveBusinessId(accessToken);
+
+    Promise.all([bizPromise, documentApi.list(accessToken), documentApi.listAlerts(accessToken)])
+      .then(([bizId, docs, alerts]) => {
+        if (!active) return;
+        if (bizId) setBusinessId(bizId);
+        setApiDocs(docs);
+        setDocAlerts(alerts);
+        setSelectedDoc(docs[0]);
+      })
+      .catch(() => {
+        showToast({ title: "Unable to load documents from PostgreSQL.", tone: "error" });
+      });
+    return () => {
+      active = false;
+    };
+  }, [accessToken, user.businessId, showToast]);
+
+  React.useEffect(() => {
+    setIntegrityResult(null);
+    setIntegrityInput(selectedDoc?.recordHash ?? "");
+  }, [selectedDoc?.id, selectedDoc?.recordHash]);
+
+  React.useEffect(() => {
+    if (!activeDocs.find((d) => d.id === selectedDoc?.id) && activeDocs.length > 0) {
+      setSelectedDoc(activeDocs[0]);
     }
-  }, [documents, selectedDoc]);
+  }, [activeDocs, selectedDoc]);
 
   const handleFilePick = (file: File | undefined) => {
     if (!file) return;
@@ -50,17 +93,61 @@ export function Documents() {
   };
 
   const handleSubmitDocument = async () => {
-    if (!stagedFile) return;
-    const record = await createDemoDocumentRecord(stagedFile, docType);
-    addDocument(record);
-    setSelectedDoc(record);
-    setStagedFile(null);
-    setUploadProgress(0);
-    showToast({
-      title: "Document staged for verification (Demo)",
-      description: `Local SHA-256 computed for ${record.name}.`,
-      tone: "success",
-    });
+    if (!stagedFile || !accessToken) return;
+    try {
+      const created = await documentApi.uploadWithOcr(accessToken, {
+        file: stagedFile,
+        docType,
+        businessId,
+      });
+      setApiDocs((prev) => [created, ...prev]);
+      setSelectedDoc(created);
+      const refreshedAlerts = await documentApi.listAlerts(accessToken);
+      setDocAlerts(refreshedAlerts);
+      await refreshWorkspace(accessToken);
+      setStagedFile(null);
+      setUploadProgress(0);
+      showToast({
+        title: "Document uploaded, analyzed (OCR/NLP) & anchored",
+        description: `OCR: ${created.intelligence?.ocrStatus ?? "done"} • Tx: ${created.transactionHash.slice(0, 16)}...`,
+        tone: "success",
+      });
+    } catch {
+      try {
+        const sha256 = await computeFileSha256Hex(stagedFile);
+        const created = await documentApi.register(accessToken, {
+          business_id: businessId,
+          file_name: stagedFile.name,
+          doc_type: docType,
+          file_size_bytes: Math.max(1, stagedFile.size),
+          sha256_hash: sha256,
+        });
+        setApiDocs((prev) => [created, ...prev]);
+        setSelectedDoc(created);
+        await refreshWorkspace(accessToken);
+        setStagedFile(null);
+        setUploadProgress(0);
+        showToast({ title: "Document hash registered to PostgreSQL.", tone: "success" });
+      } catch {
+        showToast({ title: "Could not upload document to PostgreSQL API.", tone: "error" });
+      }
+    }
+  };
+
+  const handleCheckIntegrity = async () => {
+    if (!selectedDoc || !accessToken) return;
+    const candidate = integrityInput.trim().toLowerCase();
+    if (!candidate) return;
+    try {
+      const res = await documentApi.checkIntegrity(accessToken, selectedDoc.id, candidate);
+      setIntegrityResult(res);
+      showToast({
+        title: res.matches_registered_hash ? "SHA-256 Integrity Verified" : "Tamper Warning",
+        tone: res.matches_registered_hash ? "success" : "error",
+      });
+    } catch {
+      showToast({ title: "Failed to verify SHA-256 integrity on backend.", tone: "error" });
+    }
   };
 
   const statusTone = (status: DocumentRecord["status"]) => {
@@ -78,10 +165,23 @@ export function Documents() {
             { label: "Dashboard", to: "/dashboard" },
             { label: "Document Verification" },
           ]}
-          title="Document Verification & Integrity"
-          description="Privacy-first document workflow. Do not upload raw Aadhaar numbers or sensitive personal IDs in demonstration mode."
-          badge={<StatusBadge tone="warning">Simulated Blockchain Hashes</StatusBadge>}
+          title="Document Intelligence & Blockchain Integrity"
+          description="Private OCR extraction, NLP classification, PII masking, expiry alerts, and SHA-256 DocumentRegistry."
+          badge={<StatusBadge tone="success">PostgreSQL + DocumentRegistry Active</StatusBadge>}
         />
+
+        {docAlerts.length > 0 && (
+          <div className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
+            <strong>Document Compliance Alerts ({docAlerts.length}):</strong>{" "}
+            {docAlerts
+              .slice(0, 3)
+              .map(
+                (a) =>
+                  `${a.file_name} (${a.expiry_alert !== "none" ? a.expiry_alert : `${a.missing_fields.length} missing fields`})`,
+              )
+              .join(" • ")}
+          </div>
+        )}
 
         <Card>
           <CardContent className="py-4">
@@ -105,8 +205,7 @@ export function Documents() {
           <CardHeader>
             <CardTitle>Upload Supporting Business Document</CardTitle>
             <CardDescription>
-              Files remain in your local browser session in prototype mode; SHA-256 fingerprints are
-              computed locally.
+              Files are analyzed privately with OCR/NLP and their SHA-256 fingerprints are anchored to DocumentRegistry and PostgreSQL.
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
@@ -185,60 +284,97 @@ export function Documents() {
         <div className="grid gap-6 lg:grid-cols-12">
           <Card className="lg:col-span-7">
             <CardHeader>
-              <CardTitle>All Documents ({documents.length})</CardTitle>
-              <CardDescription>Select any row to inspect verification &amp; demo hash trail</CardDescription>
+              <CardTitle>All Documents ({activeDocs.length})</CardTitle>
+              <CardDescription>Select any row to inspect verification &amp; SHA-256 hash trail</CardDescription>
             </CardHeader>
             <CardContent className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
-                <thead>
-                  <tr className="border-b border-line text-ink-muted uppercase">
-                    <th className="py-2.5 pr-3 font-medium">Document Name</th>
-                    <th className="py-2.5 pr-3 font-medium">Upload Date</th>
-                    <th className="py-2.5 pr-3 font-medium">Status</th>
-                    <th className="py-2.5 font-medium text-right">Action</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-line">
-                  {documents.map((doc) => (
-                    <tr
-                      key={doc.id}
-                      onClick={() => setSelectedDoc(doc)}
-                      className={`cursor-pointer transition-colors hover:bg-surface-subtle ${
-                        selectedDoc?.id === doc.id ? "bg-[#16A36A]/8" : ""
-                      }`}
-                    >
-                      <td className="py-3 pr-3">
-                        <p className="font-medium text-ink">{doc.name}</p>
-                        <p className="text-[11px] text-ink-muted">{doc.docType}</p>
-                      </td>
-                      <td className="py-3 pr-3 font-mono text-ink-muted">{doc.uploadDate}</td>
-                      <td className="py-3 pr-3">
-                        <StatusBadge tone={statusTone(doc.status)}>{doc.status}</StatusBadge>
-                      </td>
-                      <td className="py-3 text-right space-x-1" onClick={(e) => e.stopPropagation()}>
-                        {doc.status !== "Verified" && (
+              {activeDocs.length === 0 ? (
+                <EmptyState
+                  icon={<FileText className="h-5 w-5" />}
+                  title="No documents uploaded yet"
+                  description="Upload a business registration certificate, PAN/mask, or bank statement above to extract fields and anchor SHA-256 on-chain."
+                />
+              ) : (
+                <table className="w-full text-left text-xs">
+                  <thead>
+                    <tr className="border-b border-line text-ink-muted uppercase">
+                      <th className="py-2.5 pr-3 font-medium">Document Name</th>
+                      <th className="py-2.5 pr-3 font-medium">Upload Date</th>
+                      <th className="py-2.5 pr-3 font-medium">Status</th>
+                      <th className="py-2.5 font-medium text-right">Action</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-line">
+                    {activeDocs.map((doc) => (
+                      <tr
+                        key={doc.id}
+                        onClick={() => setSelectedDoc(doc)}
+                        className={`cursor-pointer transition-colors hover:bg-surface-subtle ${
+                          selectedDoc?.id === doc.id ? "bg-[#16A36A]/8" : ""
+                        }`}
+                      >
+                        <td className="py-3 pr-3">
+                          <p className="font-medium text-ink">{doc.name}</p>
+                          <p className="text-[11px] text-ink-muted">{doc.docType}</p>
+                        </td>
+                        <td className="py-3 pr-3 font-mono text-ink-muted">{doc.uploadDate}</td>
+                        <td className="py-3 pr-3">
+                          <StatusBadge tone={statusTone(doc.status)}>{doc.status}</StatusBadge>
+                        </td>
+                        <td className="py-3 text-right space-x-1" onClick={(e) => e.stopPropagation()}>
+                          {doc.status !== "Verified" && accessToken && (
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                try {
+                                  const updated = await documentApi.verifyDecision(
+                                    accessToken,
+                                    doc.id,
+                                    "Verified",
+                                    "Approved via verifier panel",
+                                  );
+                                  setApiDocs((prev) =>
+                                    prev.map((x) => (x.id === updated.id ? updated : x)),
+                                  );
+                                  setSelectedDoc(updated);
+                                  await refreshWorkspace(accessToken);
+                                  showToast({ title: "Document verified on-chain", tone: "success" });
+                                } catch {
+                                  showToast({
+                                    title: "Verifier / Super Admin role required to verify on-chain",
+                                    tone: "warning",
+                                  });
+                                }
+                              }}
+                              title="Verify Document"
+                              className="inline-flex items-center gap-1 rounded-md border border-line bg-surface px-2 py-1 text-[11px] font-medium text-[#16A36A] dark:text-[#35C982] hover:bg-surface-subtle"
+                            >
+                              <CheckCircle2 className="h-3 w-3" /> Verify
+                            </button>
+                          )}
                           <button
                             type="button"
-                            onClick={() => updateDocumentStatus(doc.id, "Verified")}
-                            title="Simulate Verifier Approval"
-                            className="inline-flex items-center gap-1 rounded-md border border-line bg-surface px-2 py-1 text-[11px] font-medium text-[#16A36A] dark:text-[#35C982] hover:bg-surface-subtle"
+                            onClick={async () => {
+                              if (!accessToken) return;
+                              try {
+                                await documentApi.remove(accessToken, doc.id);
+                                setApiDocs((prev) => prev.filter((x) => x.id !== doc.id));
+                                await refreshWorkspace(accessToken);
+                              } catch {
+                                showToast({ title: "Could not remove document", tone: "error" });
+                              }
+                            }}
+                            aria-label={`Remove ${doc.name}`}
+                            className="inline-flex items-center rounded p-1 text-ink-muted hover:text-[#EF4444]"
                           >
-                            <CheckCircle2 className="h-3 w-3" /> Verify
+                            <Trash2 className="h-3.5 w-3.5" />
                           </button>
-                        )}
-                        <button
-                          type="button"
-                          onClick={() => removeDocument(doc.id)}
-                          aria-label={`Remove ${doc.name}`}
-                          className="inline-flex items-center rounded p-1 text-ink-muted hover:text-[#EF4444]"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
             </CardContent>
           </Card>
 
@@ -249,7 +385,7 @@ export function Documents() {
                   <ShieldCheck className="h-4 w-4 text-[#16A36A] dark:text-[#35C982]" />
                   Blockchain Verification Details
                 </CardTitle>
-                <StatusBadge tone="neutral">Demo Record</StatusBadge>
+                <StatusBadge tone="success">DocumentRegistry Anchor</StatusBadge>
               </div>
               <CardDescription>
                 Hash proves file integrity only; official verification requires human/issuer review.
@@ -275,7 +411,7 @@ export function Documents() {
                     </p>
                   </div>
                   <div className="col-span-2">
-                    <p className="text-ink-muted">Transaction Hash (Demonstration)</p>
+                    <p className="text-ink-muted">Transaction Hash</p>
                     <p className="font-mono text-[11px] break-all text-ink-muted">
                       {selectedDoc.transactionHash}
                     </p>
@@ -288,6 +424,73 @@ export function Documents() {
                     <p className="text-ink-muted">Network</p>
                     <p className="text-ink">{selectedDoc.network}</p>
                   </div>
+                </div>
+
+                {selectedDoc.intelligence && (
+                  <div className="rounded-xl border border-line bg-surface-subtle/60 p-3 space-y-1.5">
+                    <div className="flex items-center justify-between">
+                      <span className="font-semibold text-ink">OCR &amp; NLP Intelligence</span>
+                      <StatusBadge tone="info">{selectedDoc.intelligence.ocrStatus}</StatusBadge>
+                    </div>
+                    {selectedDoc.intelligence.predictedDocType && (
+                      <p className="text-[11px] text-ink-muted">
+                        NLP Class:{" "}
+                        <strong className="text-ink">
+                          {selectedDoc.intelligence.predictedDocType}
+                        </strong>{" "}
+                        ({Math.round((selectedDoc.intelligence.confidence ?? 0) * 100)}%)
+                      </p>
+                    )}
+                    {selectedDoc.intelligence.expiryAlert &&
+                      selectedDoc.intelligence.expiryAlert !== "none" && (
+                        <p className="text-[11px] font-medium text-amber-600 dark:text-amber-400">
+                          Expiry Status: {selectedDoc.intelligence.expiryAlert}
+                          {selectedDoc.intelligence.expiresAt
+                            ? ` (${selectedDoc.intelligence.expiresAt})`
+                            : ""}
+                        </p>
+                      )}
+                    {selectedDoc.intelligence.missingFields &&
+                      selectedDoc.intelligence.missingFields.length > 0 && (
+                        <p className="text-[11px] text-[#EF4444]">
+                          Missing Fields: {selectedDoc.intelligence.missingFields.join(", ")}
+                        </p>
+                      )}
+                  </div>
+                )}
+
+                <div>
+                  <p className="font-semibold text-ink mb-2">Tamper-Evident SHA-256 Check</p>
+                  <div className="flex gap-2">
+                    <input
+                      type="text"
+                      aria-label="Verify SHA-256 fingerprint"
+                      value={integrityInput}
+                      onChange={(e) => setIntegrityInput(e.target.value)}
+                      placeholder="Paste 64-char SHA-256 hash to check..."
+                      className="h-8 flex-1 rounded-lg border border-line bg-surface px-2.5 font-mono text-[11px] text-ink focus:border-[#16A36A] focus:outline-none"
+                    />
+                    <Button size="sm" variant="outline" onClick={handleCheckIntegrity}>
+                      Check Integrity
+                    </Button>
+                  </div>
+                  {integrityResult && (
+                    <div
+                      className={`mt-2 flex items-start gap-2 rounded-lg border px-2.5 py-2 text-[11px] ${
+                        integrityResult.matches_registered_hash &&
+                        integrityResult.chain_integrity_valid
+                          ? "border-[#16A36A]/40 bg-[#16A36A]/10 text-[#16A36A] dark:text-[#35C982]"
+                          : "border-red-300 bg-red-50 text-red-700 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300"
+                      }`}
+                    >
+                      {integrityResult.matches_registered_hash ? (
+                        <CheckCircle2 className="h-3.5 w-3.5 shrink-0 mt-0.5" />
+                      ) : (
+                        <ShieldAlert className="h-3.5 w-3.5 shrink-0 mt-0.5" />
+                      )}
+                      <span>{integrityResult.message}</span>
+                    </div>
+                  )}
                 </div>
 
                 <div>

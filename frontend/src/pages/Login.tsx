@@ -11,11 +11,11 @@ import { ApiError } from "@/lib/api";
 import { authApi } from "@/services/authService";
 
 export function Login() {
-  const { loginDemo, loginWithTokens } = useAppState();
+  const { loginWithTokens, refreshWorkspace } = useAppState();
   const { showToast } = useToast();
   const navigate = useNavigate();
 
-  const [email, setEmail] = React.useState("kavita.devi@ruralbiz-demo.in");
+  const [email, setEmail] = React.useState("");
   const [password, setPassword] = React.useState("");
   const [rememberMe, setRememberMe] = React.useState(true);
   const [loading, setLoading] = React.useState(false);
@@ -46,25 +46,19 @@ export function Login() {
         preferredLanguage: (res.user.preferred_language as SupportedLanguage) || "English",
         role: res.user.role,
       });
+      await refreshWorkspace(res.access_token);
       showToast({
-        title: "Signed in via API",
-        description: rememberMe ? "Authenticated session active." : "Welcome to RuralBiz AI.",
+        title: "Signed in to PostgreSQL workspace",
+        description: rememberMe ? "Live authenticated session active." : "Welcome to RuralBiz AI.",
         tone: "success",
       });
       navigate(res.user.onboarding_completed ? "/dashboard" : "/onboarding");
     } catch (err) {
-      if (err instanceof ApiError && err.status < 500) {
+      if (err instanceof ApiError) {
         setError(err.message);
-        setLoading(false);
-        return;
+      } else {
+        setError("Cannot reach the RuralBiz AI backend API. Please verify the FastAPI server is running.");
       }
-      loginDemo(email.trim());
-      showToast({
-        title: "Signed in (Offline Demo Mode)",
-        description: "Backend API unreachable; using local prototype session.",
-        tone: "info",
-      });
-      navigate("/dashboard");
     } finally {
       setLoading(false);
     }
@@ -126,8 +120,8 @@ export function Login() {
                     type="button"
                     onClick={() =>
                       showToast({
-                        title: "Password Reset (Prototype)",
-                        description: "Use any 6+ character demo password to explore the frontend.",
+                        title: "Password Reset",
+                        description: "Contact your RuralBiz AI workspace administrator to reset account credentials.",
                         tone: "info",
                       })
                     }

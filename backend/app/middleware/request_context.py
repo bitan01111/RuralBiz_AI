@@ -52,8 +52,16 @@ class RequestContextMiddleware(BaseHTTPMiddleware):
             response.headers["X-Request-ID"] = req_id
             response.headers["X-Content-Type-Options"] = "nosniff"
             response.headers["X-Frame-Options"] = "DENY"
+            response.headers["X-XSS-Protection"] = "0"
             response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
             response.headers["Permissions-Policy"] = "geolocation=(), camera=()"
+            response.headers["Content-Security-Policy"] = (
+                "default-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'self'"
+            )
+            if request.url.path.startswith("/api/v1/auth") or request.url.path.startswith(
+                "/api/v1/documents"
+            ):
+                response.headers["Cache-Control"] = "no-store"
 
             logger.info(
                 "HTTP request completed",

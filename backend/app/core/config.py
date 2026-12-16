@@ -1,10 +1,11 @@
 """Application configuration loaded strictly from environment variables."""
 
 from functools import lru_cache
-from typing import List
+import json
+from typing import Annotated, List
 
-from pydantic import field_validator
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic import field_validator, model_validator
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 
 class Settings(BaseSettings):
@@ -23,7 +24,7 @@ class Settings(BaseSettings):
     app_version: str = "0.1.0"
     debug: bool = False
     api_v1_prefix: str = "/api/v1"
-    cors_origins: List[str] = [
+    cors_origins: Annotated[List[str], NoDecode] = [
         "http://localhost:5173",
         "http://localhost:5174",
         "http://127.0.0.1:5173",
@@ -59,10 +60,30 @@ class Settings(BaseSettings):
     @classmethod
     def parse_cors_origins(cls, value: object) -> List[str]:
         if isinstance(value, str):
-            return [origin.strip() for origin in value.split(",") if origin.strip()]
+            stripped = value.strip()
+            if stripped.startswith("["):
+                try:
+                    parsed = json.loads(stripped)
+                    if isinstance(parsed, list):
+                        return [str(origin).strip() for origin in parsed if str(origin).strip()]
+                except json.JSONDecodeError:
+                    pass
+            return [origin.strip() for origin in stripped.split(",") if origin.strip()]
         if isinstance(value, list):
             return [str(origin).strip() for origin in value if str(origin).strip()]
         return ["http://localhost:5173"]
+
+
+    @model_validator(mode="after")
+    def validate_production_secrets(self) -> "Settings":
+        if self.app_env.lower() == "production":
+            for key_name, val in (
+                ("jwt_secret_key", self.jwt_secret_key),
+                ("jwt_refresh_secret_key", self.jwt_refresh_secret_key),
+            ):
+                if len(val) < 32 or "dev-only" in val or "CHANGE_ME" in val:
+                    raise ValueError(f"{key_name} must be a strong 32+ char secret in production")
+        return self
 
 
 @lru_cache

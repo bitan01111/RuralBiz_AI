@@ -31,14 +31,19 @@ npm-debug.log*
 *.db
 *.sqlite
 *.sqlite3
+*.joblib
 minio_data/
 postgres_data/
 mlflow_data/
+backend/private_storage/
+private_datasets/
 
 # Blockchain
 blockchain/artifacts/
 blockchain/cache/
 blockchain/typechain-types/
+blockchain/node_modules/
+blockchain/deployed-address.json
 
 # IDE & OS
 .vscode/

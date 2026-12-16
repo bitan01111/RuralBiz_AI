@@ -69,6 +69,16 @@ async function requestJson<T>(
       if (payload?.error?.message) {
         message = payload.error.message;
         code = payload.error.code ?? code;
+        if (Array.isArray(payload.error.details) && payload.error.details.length > 0) {
+          const fieldMsgs = payload.error.details
+            .slice(0, 3)
+            .map((d: { loc?: unknown[]; msg?: string }) => {
+              const field = Array.isArray(d.loc) ? String(d.loc[d.loc.length - 1] ?? "field") : "field";
+              return `${field}: ${d.msg ?? "invalid"}`;
+            })
+            .join("; ");
+          if (fieldMsgs) message = `${message} (${fieldMsgs})`;
+        }
       }
     } catch {
       // keep fallback error
@@ -169,4 +179,44 @@ export const authApi = {
 
   listBusinesses: (accessToken: string) =>
     requestJson<BackendBusiness[]>("/businesses", { method: "GET" }, accessToken),
+
+  getMe: (accessToken: string) =>
+    requestJson<{ user: BackendUserProfile }>("/auth/me", { method: "GET" }, accessToken),
+
+  recordConsent: (accessToken: string, payload: { consent_type: string; granted: boolean }) =>
+    requestJson<{ id: string; consent_type: string; granted: boolean }>(
+      "/auth/consents",
+      {
+        method: "POST",
+        body: JSON.stringify(payload),
+      },
+      accessToken,
+    ),
+
+  updateBusiness: (
+    accessToken: string,
+    businessId: string,
+    payload: {
+      name?: string;
+      category?: string;
+      business_type?: string;
+      location?: string;
+      state?: string;
+      district?: string;
+      years_of_operation?: string;
+      initial_investment?: number;
+      monthly_revenue?: number;
+      monthly_expenses?: number;
+      employees?: number;
+      goals?: string[];
+    },
+  ) =>
+    requestJson<BackendBusiness>(
+      `/businesses/${businessId}`,
+      {
+        method: "PATCH",
+        body: JSON.stringify(payload),
+      },
+      accessToken,
+    ),
 };

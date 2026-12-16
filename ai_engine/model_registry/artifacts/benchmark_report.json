@@ -1,0 +1,79 @@
+{
+  "is_synthetic_benchmark": true,
+  "notice": "All benchmark metrics are measured on held-out splits of clearly labeled synthetic rural enterprise datasets; never extrapolate as production ground-truth accuracy.",
+  "model_count": 6,
+  "inference_suite_ms": 202.09,
+  "models": [
+    {
+      "model_name": "anomaly_detection",
+      "algorithm": "IsolationForest",
+      "task_type": "anomaly_detection",
+      "metrics": {
+        "precision": 0.4274,
+        "recall": 1.0,
+        "f1": 0.5988
+      },
+      "is_synthetic_training_data": true
+    },
+    {
+      "model_name": "business_segmentation",
+      "algorithm": "KMeans(k=3)",
+      "task_type": "clustering",
+      "metrics": {
+        "silhouette_score": 0.312,
+        "n_clusters": 3
+      },
+      "is_synthetic_training_data": true
+    },
+    {
+      "model_name": "business_success",
+      "algorithm": "LogisticRegression",
+      "task_type": "binary_classification",
+      "metrics": {
+        "accuracy": 0.8736,
+        "precision": 0.8741,
+        "recall": 0.9139,
+        "f1": 0.8936,
+        "roc_auc": 0.9551,
+        "cv_f1_mean": 0.8913
+      },
+      "is_synthetic_training_data": true
+    },
+    {
+      "model_name": "financial_forecasting",
+      "algorithm": "GradientBoostingRegressor",
+      "task_type": "time_series_regression",
+      "metrics": {
+        "mae": 10127.47,
+        "rmse": 14550.04,
+        "r2": 0.9709
+      },
+      "is_synthetic_training_data": true
+    },
+    {
+      "model_name": "risk_classification",
+      "algorithm": "LGBMClassifier",
+      "task_type": "multiclass_classification",
+      "metrics": {
+        "accuracy": 0.8125,
+        "precision_macro": 0.826,
+        "recall_macro": 0.8125,
+        "f1_macro": 0.8163,
+        "roc_auc_ovr": 0.9372
+      },
+      "is_synthetic_training_data": true
+    },
+    {
+      "model_name": "document_classifier",
+      "algorithm": "Tfidf_LogisticRegression",
+      "task_type": "nlp_document_classification",
+      "metrics": {
+        "accuracy": 1.0,
+        "precision_macro": 1.0,
+        "recall_macro": 1.0,
+        "f1_macro": 1.0
+      },
+      "is_synthetic_training_data": true
+    }
+  ]
+}

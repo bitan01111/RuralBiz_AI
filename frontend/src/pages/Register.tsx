@@ -22,7 +22,7 @@ const INDIAN_STATES = [
 ];
 
 export function Register() {
-  const { registerDemo, loginWithTokens } = useAppState();
+  const { loginWithTokens } = useAppState();
   const { showToast } = useToast();
   const navigate = useNavigate();
 
@@ -48,8 +48,8 @@ export function Register() {
       setError("Please enter a valid 10-digit phone number.");
       return;
     }
-    if (form.password.length < 6) {
-      setError("Password must be at least 6 characters.");
+    if (form.password.length < 8) {
+      setError("Password must be at least 8 characters.");
       return;
     }
     if (form.password !== form.confirmPassword) {
@@ -79,30 +79,17 @@ export function Register() {
         role: res.user.role,
       });
       showToast({
-        title: "Account registered via API",
+        title: "Account registered in PostgreSQL",
         description: "Continue with the 4-step business onboarding.",
         tone: "success",
       });
       navigate("/onboarding");
     } catch (err) {
-      if (err instanceof ApiError && err.status < 500) {
+      if (err instanceof ApiError) {
         setError(err.message);
-        setLoading(false);
-        return;
+      } else {
+        setError("Cannot reach the RuralBiz AI backend API. Please verify the FastAPI server is running.");
       }
-      registerDemo({
-        fullName: form.fullName.trim(),
-        email: form.email.trim(),
-        phone: form.phone.trim(),
-        state: form.state,
-        district: form.district.trim(),
-      });
-      showToast({
-        title: "Account created (Offline Demo Mode)",
-        description: "Continue with the 4-step business onboarding.",
-        tone: "info",
-      });
-      navigate("/onboarding");
     } finally {
       setLoading(false);
     }
@@ -226,7 +213,7 @@ export function Register() {
                     required
                     value={form.password}
                     onChange={(e) => setForm({ ...form, password: e.target.value })}
-                    placeholder="Min 6 characters"
+                    placeholder="Min 8 characters"
                     className="h-9 w-full rounded-lg border border-line bg-surface px-3 text-sm text-ink placeholder:text-ink-muted focus:border-[#16A36A] focus:outline-none"
                   />
                 </div>

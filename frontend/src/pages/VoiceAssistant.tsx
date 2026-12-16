@@ -6,7 +6,7 @@ import { PageHeader } from "@/components/common/PageHeader";
 import { StatusBadge } from "@/components/common/StatusBadge";
 import { DashboardLayout } from "@/components/layout/DashboardLayout";
 import { type SupportedLanguage, useAppState } from "@/context/AppStateContext";
-import { formatINR } from "@/utils/formatters";
+import { assistantApi } from "@/services/assistantService";
 
 interface SpeechRecognitionAlternativeLike {
   transcript: string;
@@ -73,7 +73,7 @@ const LANG_CONFIG: Record<
 };
 
 export function VoiceAssistant() {
-  const { user, settings } = useAppState();
+  const { user, settings, accessToken } = useAppState();
   const [language, setLanguage] = React.useState<SupportedLanguage>(settings.language);
   const [listening, setListening] = React.useState(false);
   const [statusText, setStatusText] = React.useState("Ready to listen");
@@ -94,20 +94,6 @@ export function VoiceAssistant() {
     return Boolean(w.SpeechRecognition || w.webkitSpeechRecognition);
   }, []);
 
-  const buildReply = React.useCallback(
-    (transcript: string, lang: SupportedLanguage) => {
-      const profit = user.monthlyRevenue - user.monthlyExpenses;
-      if (lang === "Hindi") {
-        return `डेमो उत्तर (${user.businessName}): आपकी मासिक आय ${formatINR(user.monthlyRevenue)} और खर्च ${formatINR(user.monthlyExpenses)} के आधार पर अनुमानित मासिक लाभ ${formatINR(profit)} है। पात्र ऋण योजनाओं के लिए Government Schemes पेज देखें।`;
-      }
-      if (lang === "Bengali") {
-        return `ডেমো উত্তর (${user.businessName}): আপনার মাসিক আয় ${formatINR(user.monthlyRevenue)} এবং ব্যয় ${formatINR(user.monthlyExpenses)} অনুযায়ী আনুমানিক মাসিক লাভ ${formatINR(profit)}।`;
-      }
-      return `Demo Voice Response for "${transcript}": ${user.businessName} shows ${formatINR(user.monthlyRevenue)} monthly revenue and ${formatINR(profit)} estimated monthly surplus. Explore Government Schemes for PM MUDRA or PMEGP details.`;
-    },
-    [user],
-  );
-
   const speakResponse = (text: string, lang: SupportedLanguage) => {
     if (typeof window !== "undefined" && "speechSynthesis" in window) {
       window.speechSynthesis.cancel();
@@ -117,12 +103,26 @@ export function VoiceAssistant() {
     }
   };
 
-  const handleTurn = (transcript: string) => {
-    const reply = buildReply(transcript, language);
+  const handleTurn = async (transcript: string) => {
     setRecognizedText(transcript);
-    setAiResponse(reply);
-    setHistory((prev) => [{ lang: language, userText: transcript, replyText: reply }, ...prev]);
-    speakResponse(reply, language);
+    if (!accessToken) return;
+    setStatusText("Processing via multilingual PostgreSQL API...");
+    try {
+      const res = await assistantApi.sendChat(accessToken, {
+        message: transcript,
+        business_id: user.businessId,
+        language,
+        channel: "voice",
+      });
+      const reply = res.assistant_message.content;
+      setAiResponse(reply);
+      setHistory((prev) => [{ lang: language, userText: transcript, replyText: reply }, ...prev]);
+      setStatusText("Ready to listen");
+      speakResponse(reply, language);
+    } catch {
+      setBrowserError("Unable to reach multilingual assistant API.");
+      setStatusText("API error");
+    }
   };
 
   const toggleListening = () => {
@@ -291,7 +291,7 @@ export function VoiceAssistant() {
                 <div className="rounded-lg border border-[#16A36A]/30 bg-[#16A36A]/8 p-3">
                   <div className="flex items-center justify-between">
                     <p className="text-[11px] font-semibold uppercase text-[#16A36A] dark:text-[#35C982]">
-                      Assistant Response (Demo)
+                      Assistant Response (Live API)
                     </p>
                     {aiResponse && (
                       <button

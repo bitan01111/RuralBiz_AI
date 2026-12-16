@@ -13,9 +13,10 @@ import { Button } from "@/components/common/Button";
 import { PageHeader } from "@/components/common/PageHeader";
 import { StatusBadge } from "@/components/common/StatusBadge";
 import { DashboardLayout } from "@/components/layout/DashboardLayout";
-import { useAppState } from "@/context/AppStateContext";
+import { useAppState, type SupportedLanguage } from "@/context/AppStateContext";
 import { useToast } from "@/context/ToastContext";
-import { querySchemeAssistantDemo } from "@/services/schemeService";
+import { assistantApi } from "@/services/assistantService";
+import { resolveActiveBusinessId } from "@/services/financeMlService";
 import { formatINR } from "@/utils/formatters";
 
 interface ChatMessage {
@@ -23,6 +24,7 @@ interface ChatMessage {
   role: "user" | "assistant";
   content: string;
   timestamp: string;
+  toolsUsed?: string[];
   citations?: { sourceTitle: string; issuingDepartment: string; sourceUrl: string }[];
 }
 
@@ -41,56 +43,102 @@ const SUGGESTED_PROMPTS = [
 ];
 
 export function AIAssistant() {
-  const { user } = useAppState();
+  const { user, settings, accessToken } = useAppState();
   const { showToast } = useToast();
+  const [chatLanguage, setChatLanguage] = React.useState<SupportedLanguage>(settings.language);
+  const [businessId, setBusinessId] = React.useState<string | null>(user.businessId);
 
   const initialThread: ConversationThread = {
-    id: "thread-1",
-    title: "Profit & Scheme Advisory",
+    id: "thread-new",
+    title: "New RuralBiz AI Conversation",
     messages: [
       {
         id: "m-welcome",
         role: "assistant",
-        content: `Namaste ${user.fullName}. I am your RuralBiz AI Assistant (Frontend Demo Mode). Ask about improving margins for ${user.businessName}, reviewing monthly expenses, or exploring government schemes.`,
+        content: `Namaste ${user.fullName || "Entrepreneur"}. I am your RuralBiz AI Assistant connected live to PostgreSQL. Ask about margins${user.businessName ? ` for ${user.businessName}` : ""}, monthly expenses, risk warnings, or government schemes.`,
         timestamp: "Now",
       },
     ],
   };
 
   const [threads, setThreads] = React.useState<ConversationThread[]>([initialThread]);
-  const [activeId, setActiveId] = React.useState("thread-1");
+  const [activeId, setActiveId] = React.useState("thread-new");
   const [input, setInput] = React.useState("");
   const [isTyping, setIsTyping] = React.useState(false);
   const [copiedId, setCopiedId] = React.useState<string | null>(null);
   const [attachedName, setAttachedName] = React.useState<string | null>(null);
 
+  React.useEffect(() => {
+    if (!accessToken) return;
+    let active = true;
+    const bizPromise = user.businessId
+      ? Promise.resolve(user.businessId)
+      : resolveActiveBusinessId(accessToken);
+    Promise.all([bizPromise, assistantApi.listConversations(accessToken)])
+      .then(([bizId, convs]) => {
+        if (!active) return;
+        if (bizId) setBusinessId(bizId);
+        if (convs.length > 0) {
+          const loaded: ConversationThread[] = convs.map((c) => ({
+            id: c.id,
+            title: c.title,
+            messages: [],
+          }));
+          setThreads(loaded);
+          setActiveId(loaded[0].id);
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [accessToken, user.businessId]);
+
+  React.useEffect(() => {
+    if (!accessToken || activeId.startsWith("thread-")) return;
+    let active = true;
+    assistantApi
+      .getConversationDetail(accessToken, activeId)
+      .then((detail) => {
+        if (!active) return;
+        setThreads((prev) =>
+          prev.map((t) =>
+            t.id === activeId
+              ? {
+                  ...t,
+                  messages: (Array.isArray(detail?.messages) ? detail.messages : []).map((m) => ({
+                    id: m.id,
+                    role: m.role,
+                    content: m.content,
+                    timestamp: new Date(m.created_at).toLocaleTimeString("en-IN", {
+                      hour: "2-digit",
+                      minute: "2-digit",
+                    }),
+                    toolsUsed: m.tools_used,
+                    citations: (m.citations ?? []).map((c) => ({
+                      sourceTitle: c.source_title,
+                      issuingDepartment: c.issuing_authority,
+                      sourceUrl: c.official_url,
+                    })),
+                  })),
+                }
+              : t,
+          ),
+        );
+      })
+      .catch(() => {
+        // Skip silently
+      });
+    return () => {
+      active = false;
+    };
+  }, [activeId, accessToken]);
+
   const activeThread = threads.find((t) => t.id === activeId) ?? threads[0];
 
-  const generateDemoReply = (prompt: string): Omit<ChatMessage, "id" | "role" | "timestamp"> => {
-    const q = prompt.toLowerCase();
-    const profit = user.monthlyRevenue - user.monthlyExpenses;
-    if (q.includes("scheme") || q.includes("mudra") || q.includes("pmegp")) {
-      const rag = querySchemeAssistantDemo(prompt);
-      return { content: rag.answer, citations: rag.citations };
-    }
-    if (q.includes("expense") || q.includes("cost")) {
-      return {
-        content: `Demo Analysis for ${user.businessName}: Your current monthly expenses are ${formatINR(user.monthlyExpenses)} against ${formatINR(user.monthlyRevenue)} revenue (estimated surplus: ${formatINR(profit)}). Review wholesale inventory restocking (~72% of typical retail costs) and freight consolidation to improve cash retention.`,
-      };
-    }
-    if (q.includes("plan") || q.includes("expand") || q.includes("profit")) {
-      return {
-        content: `Demo Recommendation: To grow ${user.businessCategory} in ${user.businessLocation}, focus on: (1) bundling high-turnover staples, (2) keeping at least ${formatINR(Math.round(user.monthlyExpenses * 1.5))} as working-capital buffer, and (3) preparing verified Udyam & bank ledger records on the Documents page before applying for formal bank credit.`,
-      };
-    }
-    return {
-      content: `Prototype Assistant Response (Mock Engine): For ${user.businessName}, you can inspect cash-flow projections on Financial Insights, risk indicators on Risk Assessment, or official schemes with citations on Government Schemes. Connect the FastAPI LLM/RAG backend for live conversational AI.`,
-    };
-  };
-
-  const handleSend = (text?: string) => {
+  const handleSend = async (text?: string) => {
     const prompt = (text ?? input).trim();
-    if (!prompt) return;
+    if (!prompt || !accessToken) return;
 
     const nowTime = new Date().toLocaleTimeString("en-IN", {
       hour: "2-digit",
@@ -104,9 +152,10 @@ export function AIAssistant() {
       timestamp: nowTime,
     };
 
+    const targetThreadId = activeThread.id;
     setThreads((prev) =>
       prev.map((t) =>
-        t.id === activeThread.id
+        t.id === targetThreadId
           ? {
               ...t,
               title: t.messages.length <= 1 ? prompt.slice(0, 32) : t.title,
@@ -119,25 +168,46 @@ export function AIAssistant() {
     setAttachedName(null);
     setIsTyping(true);
 
-    window.setTimeout(() => {
-      const reply = generateDemoReply(prompt);
+    try {
+      const res = await assistantApi.sendChat(accessToken, {
+        message: prompt,
+        conversation_id: targetThreadId.startsWith("thread-") ? null : targetThreadId,
+        business_id: businessId,
+        language: chatLanguage,
+        channel: "chat",
+      });
       const botMsg: ChatMessage = {
-        id: `a-${Date.now()}`,
+        id: res.assistant_message.id,
         role: "assistant",
-        content: reply.content,
-        citations: reply.citations,
-        timestamp: new Date().toLocaleTimeString("en-IN", {
+        content: res.assistant_message.content,
+        toolsUsed: res.tools_used,
+        citations: res.assistant_message.citations.map((c) => ({
+          sourceTitle: c.source_title,
+          issuingDepartment: c.issuing_authority,
+          sourceUrl: c.official_url,
+        })),
+        timestamp: new Date(res.assistant_message.created_at).toLocaleTimeString("en-IN", {
           hour: "2-digit",
           minute: "2-digit",
         }),
       };
       setThreads((prev) =>
         prev.map((t) =>
-          t.id === activeThread.id ? { ...t, messages: [...t.messages, botMsg] } : t,
+          t.id === targetThreadId
+            ? { ...t, id: res.conversation_id, messages: [...t.messages, botMsg] }
+            : t,
         ),
       );
+      setActiveId(res.conversation_id);
+    } catch {
+      showToast({
+        title: "Assistant API request failed",
+        description: "Verify FastAPI & PostgreSQL are running cleanly.",
+        tone: "error",
+      });
+    } finally {
       setIsTyping(false);
-    }, 350);
+    }
   };
 
   const handleNewConversation = () => {
@@ -149,7 +219,7 @@ export function AIAssistant() {
         {
           id: `welcome-${Date.now()}`,
           role: "assistant",
-          content: `Started a new advisory conversation for ${user.businessName} (Frontend Demo Mode).`,
+          content: `Started a new advisory conversation${user.businessName ? ` for ${user.businessName}` : ""} (PostgreSQL Synced).`,
           timestamp: "Now",
         },
       ],
@@ -190,11 +260,25 @@ export function AIAssistant() {
             { label: "Dashboard", to: "/dashboard" },
             { label: "AI Assistant" },
           ]}
-          title="AI Chat Assistant"
-          description="Contextual business advisory interface ready for FastAPI LLM & RAG integration."
-          badge={<StatusBadge tone="violet">Mock Response Engine (API Ready)</StatusBadge>}
+          title="Multilingual AI Chat Assistant"
+          description="Contextual advisory in English, Hindi & Bengali with authorized business tools and cited scheme RAG."
+          badge={
+            <StatusBadge tone="success">
+              Live EN/HI/BN PostgreSQL Tools
+            </StatusBadge>
+          }
           actions={
-            <div className="flex gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <select
+                aria-label="Assistant language"
+                value={chatLanguage}
+                onChange={(e) => setChatLanguage(e.target.value as SupportedLanguage)}
+                className="h-9 rounded-lg border border-line bg-surface px-2.5 text-xs font-medium text-ink"
+              >
+                <option value="English">English (EN)</option>
+                <option value="Hindi">Hindi (HI)</option>
+                <option value="Bengali">Bengali (BN)</option>
+              </select>
               <Button variant="outline" size="sm" onClick={handleClearChat}>
                 <Trash2 className="h-3.5 w-3.5" /> Clear Chat
               </Button>
@@ -269,6 +353,18 @@ export function AIAssistant() {
                     }`}
                   >
                     <p>{msg.content}</p>
+                    {msg.toolsUsed && msg.toolsUsed.length > 0 && (
+                      <div className="mt-2 flex flex-wrap gap-1">
+                        {msg.toolsUsed.map((tool) => (
+                          <span
+                            key={tool}
+                            className="rounded-full bg-[#16A36A]/15 px-2 py-0.5 font-mono text-[10px] text-[#16A36A] dark:text-[#35C982]"
+                          >
+                            tool: {tool}
+                          </span>
+                        ))}
+                      </div>
+                    )}
                     {msg.citations && msg.citations.length > 0 && (
                       <div className="mt-3 grid gap-2 sm:grid-cols-2">
                         {msg.citations.map((c) => (

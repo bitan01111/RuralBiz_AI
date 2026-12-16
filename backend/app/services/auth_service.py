@@ -115,13 +115,38 @@ class AuthService:
         return self._issue_token_pair(user)
 
     def login(self, payload: LoginRequest, ip_address: str = "") -> TokenPairResponse:
-        user = self.repo.get_user_by_email(payload.email)
-        if user is None or not verify_password(payload.password, user.password_hash):
+        norm_email = str(payload.email).lower().strip()
+        recent_failures = self.repo.count_recent_failed_logins(norm_email, window_minutes=5)
+        if recent_failures >= 5:
+            self.repo.log_audit(
+                actor_user_id=None,
+                action="LOGIN_LOCKED",
+                resource_type="user",
+                resource_id=norm_email,
+                detail="Too many failed login attempts in 5 minutes",
+                ip_address=ip_address,
+                request_id=request_id_ctx.get("-"),
+            )
+            raise AppException(
+                "ACCOUNT_LOCKED",
+                "Too many failed login attempts. Wait 5 minutes before retrying.",
+                429,
+            )
+
+        user = self.repo.get_user_by_email(norm_email)
+        # Keep password verification timing consistent even when account does not exist
+        dummy_hash = "$2b$04$usesomesillystringfore7hnbRJHxXVLeakoG8K30oukPsA.ztMG"
+        password_ok = (
+            verify_password(payload.password, user.password_hash)
+            if user is not None
+            else verify_password(payload.password, dummy_hash) and False
+        )
+        if user is None or not password_ok:
             self.repo.log_audit(
                 actor_user_id=user.id if user else None,
                 action="LOGIN_FAILED",
                 resource_type="user",
-                resource_id=str(payload.email),
+                resource_id=norm_email,
                 detail="Invalid email or password",
                 ip_address=ip_address,
                 request_id=request_id_ctx.get("-"),
@@ -136,6 +161,7 @@ class AuthService:
             action="USER_LOGGED_IN",
             resource_type="user",
             resource_id=str(user.id),
+            detail=f"email={norm_email}",
             ip_address=ip_address,
             request_id=request_id_ctx.get("-"),
         )

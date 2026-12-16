@@ -7,11 +7,14 @@ from typing import AsyncIterator
 from fastapi import FastAPI, Response
 from fastapi.middleware.cors import CORSMiddleware
 from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
+from sqlalchemy.orm import sessionmaker
 
 from app.api.v1.router import api_router
 from app.core.config import Settings, get_settings
+from app.core.database import build_engine
 from app.core.exceptions import register_exception_handlers
 from app.core.logging import configure_logging
+from app.core.pgvector_sync import ensure_pgvector_schema_and_sync
 from app.middleware.request_context import RequestContextMiddleware
 
 logger = logging.getLogger("ruralbiz.app")
@@ -26,6 +29,16 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         settings.app_version,
         settings.app_env,
     )
+    if settings.app_env != "test" and settings.database_url.startswith("postgresql"):
+        try:
+            eng = build_engine(settings.database_url)
+            SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=eng)
+            with SessionLocal() as db:
+                sync_res = ensure_pgvector_schema_and_sync(db)
+                logger.info("pgvector startup sync: %s", sync_res)
+            eng.dispose()
+        except Exception as exc:
+            logger.warning("pgvector startup sync skipped (%s)", type(exc).__name__)
     yield
     logger.info("Shutting down %s", settings.app_name)
 

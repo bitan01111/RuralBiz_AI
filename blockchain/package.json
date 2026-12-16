@@ -1,0 +1,14 @@
+{
+  "name": "ruralbiz-ai-blockchain",
+  "version": "1.0.0",
+  "description": "RuralBiz AI SHA-256 DocumentRegistry Solidity contract & deployment scripts",
+  "scripts": {
+    "compile": "hardhat compile",
+    "test": "hardhat test",
+    "deploy:local": "hardhat run scripts/deploy.js --network localhost"
+  },
+  "devDependencies": {
+    "@nomicfoundation/hardhat-toolbox": "^5.0.0",
+    "hardhat": "^2.22.0"
+  }
+}

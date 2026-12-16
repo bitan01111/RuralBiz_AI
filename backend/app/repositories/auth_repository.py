@@ -1,10 +1,10 @@
 """Repositories for RBAC roles, users, refresh token rotation, consents, and audit logs."""
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import List, Optional
 import uuid
 
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session, joinedload
 
 from app.core.security import ALL_ROLES
@@ -210,3 +210,26 @@ class AuthRepository:
     def list_audit_logs(self, limit: int = 100) -> List[AuditLog]:
         stmt = select(AuditLog).order_by(AuditLog.created_at.desc()).limit(limit)
         return list(self.db.scalars(stmt).all())
+
+    def count_recent_failed_logins(self, email: str, window_minutes: int = 5) -> int:
+        cutoff = datetime.now(timezone.utc) - timedelta(minutes=window_minutes)
+        norm_email = email.lower().strip()
+        last_success = self.db.scalar(
+            select(func.max(AuditLog.created_at)).where(
+                AuditLog.action == "USER_LOGGED_IN",
+                AuditLog.detail == f"email={norm_email}",
+            )
+        )
+        effective_cutoff = cutoff
+        if last_success is not None:
+            ls = last_success if last_success.tzinfo else last_success.replace(tzinfo=timezone.utc)
+            if ls > effective_cutoff:
+                effective_cutoff = ls
+        cnt = self.db.scalar(
+            select(func.count(AuditLog.id)).where(
+                AuditLog.action == "LOGIN_FAILED",
+                AuditLog.resource_id == norm_email,
+                AuditLog.created_at >= effective_cutoff,
+            )
+        )
+        return int(cnt or 0)

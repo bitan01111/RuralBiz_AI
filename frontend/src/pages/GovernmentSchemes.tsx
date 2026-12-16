@@ -1,5 +1,5 @@
 import * as React from "react";
-import { ExternalLink, Search, Send } from "lucide-react";
+import { CheckCircle2, ExternalLink, Search, Send, ShieldCheck } from "lucide-react";
 import { Button } from "@/components/common/Button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/common/Card";
 import { EmptyState } from "@/components/common/EmptyState";
@@ -7,10 +7,15 @@ import { Modal } from "@/components/common/Modal";
 import { PageHeader } from "@/components/common/PageHeader";
 import { StatusBadge } from "@/components/common/StatusBadge";
 import { DashboardLayout } from "@/components/layout/DashboardLayout";
+import { useAppState } from "@/context/AppStateContext";
+import { useToast } from "@/context/ToastContext";
 import type { GovernmentScheme } from "@/data/mockData";
+import { resolveActiveBusinessId } from "@/services/financeMlService";
 import {
-  filterGovernmentSchemes,
-  querySchemeAssistantDemo,
+  checkSchemeEligibilityApi,
+  fetchBackendSchemes,
+  querySchemeRagApi,
+  type EligibilityMatchResult,
   type SchemeRagAnswer,
 } from "@/services/schemeService";
 
@@ -22,27 +27,113 @@ const QUICK_QUESTIONS = [
 ];
 
 export function GovernmentSchemes() {
+  const { user, accessToken } = useAppState();
+  const { showToast } = useToast();
   const [query, setQuery] = React.useState("");
   const [level, setLevel] = React.useState("All");
   const [category, setCategory] = React.useState("All");
   const [selectedScheme, setSelectedScheme] = React.useState<GovernmentScheme | null>(null);
+  const [apiSchemes, setApiSchemes] = React.useState<GovernmentScheme[]>([]);
+  const [schemesLoading, setSchemesLoading] = React.useState(true);
+  const [businessId, setBusinessId] = React.useState<string | null>(user.businessId);
+
+  const [eligFlags, setEligFlags] = React.useState({
+    is_woman_owned: false,
+    is_sc_st: false,
+    shg_member: false,
+  });
+  const [eligMatches, setEligMatches] = React.useState<EligibilityMatchResult[]>([]);
+  const [eligLoading, setEligLoading] = React.useState(false);
 
   const [ragQuestion, setRagQuestion] = React.useState("");
+  const [ragLoading, setRagLoading] = React.useState(false);
   const [ragHistory, setRagHistory] = React.useState<
     { question: string; response: SchemeRagAnswer }[]
   >([]);
 
-  const filteredSchemes = React.useMemo(
-    () => filterGovernmentSchemes({ query, level, category }),
-    [query, level, category],
-  );
+  React.useEffect(() => {
+    let active = true;
+    setSchemesLoading(true);
+    fetchBackendSchemes({ query, level, category })
+      .then((rows) => {
+        if (!active) return;
+        setApiSchemes(rows ?? []);
+      })
+      .finally(() => {
+        if (active) setSchemesLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [query, level, category]);
 
-  const handleAskRag = (qText?: string) => {
+  React.useEffect(() => {
+    if (!accessToken) return;
+    if (user.businessId) {
+      setBusinessId(user.businessId);
+      return;
+    }
+    let active = true;
+    resolveActiveBusinessId(accessToken)
+      .then((id) => {
+        if (active && id) setBusinessId(id);
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [accessToken, user.businessId]);
+
+  const filteredSchemes = apiSchemes;
+
+  const handleCheckEligibility = async () => {
+    if (!accessToken) return;
+    setEligLoading(true);
+    try {
+      const matches = await checkSchemeEligibilityApi(accessToken, {
+        business_id: businessId,
+        business_category: user.businessCategory || "Micro Enterprise",
+        initial_investment: user.initialInvestment,
+        employees: user.employees,
+        ...eligFlags,
+      });
+      setEligMatches(matches);
+      showToast({ title: `Evaluated ${matches.length} PostgreSQL government schemes.`, tone: "success" });
+    } catch {
+      showToast({ title: "Could not evaluate scheme eligibility.", tone: "error" });
+    } finally {
+      setEligLoading(false);
+    }
+  };
+
+  const handleAskRag = async (qText?: string) => {
     const prompt = (qText ?? ragQuestion).trim();
-    if (!prompt) return;
-    const response = querySchemeAssistantDemo(prompt);
-    setRagHistory((prev) => [...prev, { question: prompt, response }]);
+    if (!prompt || !accessToken) return;
     if (!qText) setRagQuestion("");
+
+    setRagLoading(true);
+    try {
+      const response = await querySchemeRagApi(accessToken, {
+        question: prompt,
+        business_id: businessId,
+        ...eligFlags,
+      });
+      setRagHistory((prev) => [...prev, { question: prompt, response }]);
+      if (response.blocked) {
+        showToast({
+          title: "Query blocked by RAG security guardrail",
+          tone: "warning",
+        });
+      }
+    } catch {
+      showToast({
+        title: "RAG API request failed",
+        description: "Ensure FastAPI and PostgreSQL are running cleanly.",
+        tone: "error",
+      });
+    } finally {
+      setRagLoading(false);
+    }
   };
 
   return (
@@ -53,10 +144,98 @@ export function GovernmentSchemes() {
             { label: "Dashboard", to: "/dashboard" },
             { label: "Government Schemes" },
           ]}
-          title="Government Scheme Discovery"
-          description="Search representative Central & State schemes. Verify live eligibility, subsidies, and deadlines on official government portals."
-          badge={<StatusBadge tone="indigo">Reference Directory (RAG Prototype)</StatusBadge>}
+          title="Government Scheme Discovery & RAG"
+          description="Search verified Central & State schemes, check rule-based eligibility, and ask the cited vector RAG assistant."
+          badge={
+            <StatusBadge tone="success">
+              {schemesLoading ? "Loading PostgreSQL..." : "Live Vector RAG & Eligibility DB"}
+            </StatusBadge>
+          }
         />
+
+        {/* Personalized Eligibility Engine */}
+        <Card>
+          <CardHeader>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <CardTitle className="flex items-center gap-2">
+                  <ShieldCheck className="h-4 w-4 text-[#16A36A]" />
+                  Personalized Scheme Eligibility Engine
+                </CardTitle>
+                <CardDescription>
+                  Matches {user.businessCategory} ({user.employees} employees) against scheme rules. Never guarantees approval.
+                </CardDescription>
+              </div>
+              <Button size="sm" isLoading={eligLoading} onClick={handleCheckEligibility}>
+                Check Scheme Eligibility
+              </Button>
+            </div>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div className="flex flex-wrap gap-4 text-xs text-ink">
+              {[
+                { key: "is_woman_owned", label: "Woman-owned enterprise" },
+                { key: "is_sc_st", label: "SC / ST promoter" },
+                { key: "shg_member", label: "Rural SHG member" },
+              ].map((opt) => (
+                <label key={opt.key} className="inline-flex items-center gap-2 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={eligFlags[opt.key as keyof typeof eligFlags]}
+                    onChange={(e) =>
+                      setEligFlags({
+                        ...eligFlags,
+                        [opt.key]: e.target.checked,
+                      })
+                    }
+                    className="h-4 w-4 accent-[#16A36A]"
+                  />
+                  <span>{opt.label}</span>
+                </label>
+              ))}
+            </div>
+
+            {eligMatches.length > 0 && (
+              <div className="grid gap-3 md:grid-cols-2">
+                {eligMatches.slice(0, 4).map((m) => (
+                  <div
+                    key={m.scheme_id}
+                    className="rounded-lg border border-line bg-surface-subtle/70 p-3.5 text-xs space-y-1.5"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-semibold text-ink">{m.name}</span>
+                      <StatusBadge tone={m.match_score >= 75 ? "success" : "warning"}>
+                        {m.match_score}% Match
+                      </StatusBadge>
+                    </div>
+                    <p className="text-[11px] font-medium text-[#16A36A] dark:text-[#35C982]">
+                      {m.eligibility_status}
+                    </p>
+                    <ul className="space-y-0.5 text-[11px] text-ink-muted">
+                      {m.matched_reasons.slice(0, 2).map((r) => (
+                        <li key={r} className="flex items-start gap-1">
+                          <CheckCircle2 className="h-3 w-3 shrink-0 mt-0.5 text-[#16A36A]" />
+                          <span>{r}</span>
+                        </li>
+                      ))}
+                    </ul>
+                    <div className="flex items-center justify-between pt-1 text-[11px] text-ink-muted">
+                      <span>Verified: {m.last_verified_date}</span>
+                      <a
+                        href={m.official_url}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1 text-[#38BDF8] hover:underline"
+                      >
+                        Official Portal <ExternalLink className="h-3 w-3" />
+                      </a>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </CardContent>
+        </Card>
 
         <Card>
           <CardContent className="pt-5 grid gap-3 sm:grid-cols-4">
@@ -168,11 +347,12 @@ export function GovernmentSchemes() {
               <div>
                 <CardTitle>Ask About Government Schemes</CardTitle>
                 <CardDescription>
-                  Frontend citation UI prototype. Live pgvector + LLM RAG backend integration
-                  connects in Phase 5.
+                  Semantic retrieval with prompt-injection guardrails and mandatory source citations.
                 </CardDescription>
               </div>
-              <StatusBadge tone="warning">RAG Prototype (Citations Demo)</StatusBadge>
+              <StatusBadge tone="success">
+                PostgreSQL Vector RAG Active
+              </StatusBadge>
             </div>
           </CardHeader>
           <CardContent className="space-y-4">
@@ -210,6 +390,11 @@ export function GovernmentSchemes() {
                           <div>
                             <p className="font-semibold text-ink">{cite.sourceTitle}</p>
                             <p className="text-[11px] text-ink-muted">{cite.issuingDepartment}</p>
+                            {cite.lastVerifiedDate && (
+                              <p className="text-[10px] text-ink-muted mt-0.5">
+                                Last verified: {cite.lastVerifiedDate}
+                              </p>
+                            )}
                           </div>
                           <ExternalLink className="h-3.5 w-3.5 shrink-0 text-[#38BDF8]" />
                         </a>
@@ -234,7 +419,7 @@ export function GovernmentSchemes() {
                 placeholder="Ask about eligibility, documents, or application steps..."
                 className="h-10 flex-1 rounded-lg border border-line bg-surface px-3 text-sm text-ink placeholder:text-ink-muted focus:border-[#16A36A] focus:outline-none"
               />
-              <Button type="submit" variant="primary">
+              <Button type="submit" variant="primary" isLoading={ragLoading}>
                 <Send className="h-4 w-4" /> Ask
               </Button>
             </form>

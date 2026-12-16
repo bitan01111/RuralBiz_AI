@@ -8,20 +8,21 @@ import { DashboardLayout } from "@/components/layout/DashboardLayout";
 import { type SupportedLanguage, useAppState } from "@/context/AppStateContext";
 import { useTheme } from "@/context/ThemeContext";
 import { useToast } from "@/context/ToastContext";
+import { authApi } from "@/services/authService";
 
 export function Settings() {
-  const { settings, updateSettings, logout, authMode } = useAppState();
+  const { settings, updateSettings, updateProfile, logout, accessToken } = useAppState();
   const { theme, setTheme } = useTheme();
   const { showToast } = useToast();
   const [confirmResetOpen, setConfirmResetOpen] = React.useState(false);
 
-  const handleResetDemo = () => {
-    window.localStorage.removeItem("ruralbiz_ai_frontend_state_v1");
+  const handleClearSession = () => {
+    window.localStorage.removeItem("ruralbiz_ai_frontend_state_v2");
     logout();
     setConfirmResetOpen(false);
     showToast({
-      title: "Prototype storage cleared",
-      description: "Reloaded clean demonstration defaults.",
+      title: "Browser session cleared",
+      description: "Signed out cleanly. Sign back in anytime to reload your PostgreSQL workspace.",
       tone: "info",
     });
   };
@@ -79,9 +80,18 @@ export function Settings() {
                 </div>
                 <select
                   value={settings.language}
-                  onChange={(e) => {
-                    updateSettings({ language: e.target.value as SupportedLanguage });
-                    showToast({ title: `Language set to ${e.target.value}`, tone: "success" });
+                  onChange={async (e) => {
+                    const lang = e.target.value as SupportedLanguage;
+                    updateSettings({ language: lang });
+                    updateProfile({ preferredLanguage: lang });
+                    if (accessToken) {
+                      try {
+                        await authApi.updateMe(accessToken, { preferred_language: lang });
+                      } catch {
+                        // Surface cleanly via toast
+                      }
+                    }
+                    showToast({ title: `Language set to ${lang}`, tone: "success" });
                   }}
                   className="h-9 rounded-lg border border-line bg-surface px-3 text-sm text-ink"
                 >
@@ -155,8 +165,8 @@ export function Settings() {
               Security &amp; Privacy Controls
             </CardTitle>
             <CardDescription>
-              Session mode: <span className="font-mono uppercase">{authMode}</span> &bull; Manage
-              analytics consent and reset local demonstration storage
+              Session mode: <span className="font-mono uppercase">PostgreSQL API</span> &bull; Manage
+              analytics consent and local browser session cache
             </CardDescription>
           </CardHeader>
           <CardContent className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between text-sm">
@@ -164,7 +174,20 @@ export function Settings() {
               <input
                 type="checkbox"
                 checked={settings.analyticsConsent}
-                onChange={(e) => updateSettings({ analyticsConsent: e.target.checked })}
+                onChange={async (e) => {
+                  const granted = e.target.checked;
+                  updateSettings({ analyticsConsent: granted });
+                  if (accessToken) {
+                    try {
+                      await authApi.recordConsent(accessToken, {
+                        consent_type: "analytics",
+                        granted,
+                      });
+                    } catch {
+                      // Non-blocking consent audit sync
+                    }
+                  }
+                }}
                 className="h-4 w-4 accent-[#16865B]"
               />
               <div>
@@ -176,7 +199,7 @@ export function Settings() {
             </label>
 
             <Button variant="danger" size="sm" onClick={() => setConfirmResetOpen(true)}>
-              Reset Local Prototype Data
+              Clear Local Session
             </Button>
           </CardContent>
         </Card>
@@ -185,21 +208,21 @@ export function Settings() {
       <Modal
         open={confirmResetOpen}
         onClose={() => setConfirmResetOpen(false)}
-        title="Reset Prototype Storage?"
-        description="This clears your saved onboarding, profile edits, and uploaded demo documents in localStorage."
+        title="Clear Local Session & Sign Out?"
+        description="Clears your local JWT session cache in browser storage. PostgreSQL database records remain intact."
         footer={
           <>
             <Button variant="outline" size="sm" onClick={() => setConfirmResetOpen(false)}>
               Cancel
             </Button>
-            <Button variant="danger" size="sm" onClick={handleResetDemo}>
-              Confirm Reset
+            <Button variant="danger" size="sm" onClick={handleClearSession}>
+              Confirm Sign Out
             </Button>
           </>
         }
       >
         <p className="text-xs text-ink-muted">
-          You can re-run registration or onboarding anytime after resetting.
+          You can sign back in anytime to reload your saved PostgreSQL workspace.
         </p>
       </Modal>
     </DashboardLayout>

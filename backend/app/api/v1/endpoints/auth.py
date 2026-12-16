@@ -25,6 +25,7 @@ from app.services.auth_service import AuthService
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
 auth_rate_limit = RateLimiter(max_requests=20, window_seconds=60, scope="auth")
+login_rate_limit = RateLimiter(max_requests=10, window_seconds=60, scope="auth_login")
 
 
 def _client_ip(request: Request) -> str:
@@ -49,7 +50,7 @@ def register(
 @router.post(
     "/login",
     response_model=TokenPairResponse,
-    dependencies=[Depends(auth_rate_limit)],
+    dependencies=[Depends(login_rate_limit)],
 )
 def login(
     payload: LoginRequest,

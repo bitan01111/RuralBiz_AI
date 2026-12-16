@@ -6,6 +6,7 @@ import { Button } from "@/components/common/Button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/common/Card";
 import { type SupportedLanguage, useAppState } from "@/context/AppStateContext";
 import { useToast } from "@/context/ToastContext";
+import { ApiError } from "@/lib/api";
 import { authApi } from "@/services/authService";
 
 const STEP_LABELS = [
@@ -23,28 +24,44 @@ const BUSINESS_GOALS = [
 ];
 
 export function Onboarding() {
-  const { user, accessToken, authMode, updateProfile, updateSettings } = useAppState();
+  const { user, accessToken, refreshWorkspace, updateProfile, updateSettings } = useAppState();
   const { showToast } = useToast();
   const navigate = useNavigate();
   const [step, setStep] = React.useState(0);
   const [saving, setSaving] = React.useState(false);
+  const [error, setError] = React.useState("");
+
+  const defaultLocation =
+    user.businessLocation || [user.district, user.state].filter(Boolean).join(", ");
 
   const [form, setForm] = React.useState({
     fullName: user.fullName,
     phone: user.phone,
-    location: user.businessLocation,
+    location: defaultLocation,
     preferredLanguage: user.preferredLanguage,
     businessName: user.businessName,
-    businessCategory: user.businessCategory,
-    businessType: user.businessType,
-    businessLocation: user.businessLocation,
-    yearsOfOperation: user.yearsOfOperation,
-    initialInvestment: String(user.initialInvestment),
-    monthlyRevenue: String(user.monthlyRevenue),
-    monthlyExpenses: String(user.monthlyExpenses),
-    employees: String(user.employees),
-    goals: user.goals,
+    businessCategory: user.businessCategory || "Dairy & Livestock",
+    businessType: user.businessType || "Sole Proprietorship",
+    businessLocation: defaultLocation,
+    yearsOfOperation: user.yearsOfOperation || "1-3 years",
+    initialInvestment: String(user.initialInvestment || 50000),
+    monthlyRevenue: String(user.monthlyRevenue || 25000),
+    monthlyExpenses: String(user.monthlyExpenses || 15000),
+    employees: String(user.employees || 1),
+    goals: user.goals.length ? user.goals : ["Increase revenue", "Improve financial management"],
   });
+
+  React.useEffect(() => {
+    const loc = user.businessLocation || [user.district, user.state].filter(Boolean).join(", ");
+    setForm((prev) => ({
+      ...prev,
+      fullName: prev.fullName || user.fullName,
+      phone: prev.phone || user.phone,
+      location: prev.location || loc,
+      businessLocation: prev.businessLocation || loc,
+      businessName: prev.businessName || user.businessName,
+    }));
+  }, [user.fullName, user.phone, user.district, user.state, user.businessLocation, user.businessName]);
 
   const toggleGoal = (goal: string) => {
     setForm((prev) => ({
@@ -55,59 +72,111 @@ export function Onboarding() {
     }));
   };
 
-  const handleFinish = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setSaving(true);
-    if (authMode === "api" && accessToken) {
-      try {
-        await authApi.completeOnboarding(accessToken, {
-          full_name: form.fullName,
-          phone: form.phone,
-          state: user.state,
-          district: user.district,
-          preferred_language: form.preferredLanguage,
-          business_name: form.businessName,
-          business_category: form.businessCategory,
-          business_type: form.businessType,
-          business_location: form.businessLocation || form.location,
-          years_of_operation: form.yearsOfOperation,
-          initial_investment: Number(form.initialInvestment) || 0,
-          monthly_revenue: Number(form.monthlyRevenue) || 0,
-          monthly_expenses: Number(form.monthlyExpenses) || 0,
-          employees: Number(form.employees) || 1,
-          goals: form.goals,
-        });
-      } catch {
-        // Persist locally if backend temporarily unavailable
+  const validateCurrentStep = (targetStep: number): string | null => {
+    if (targetStep === 0) {
+      if (form.fullName.trim().length < 2) return "Full name must be at least 2 characters.";
+      if (form.location.trim().length < 2) return "Location (Village / District / State) must be at least 2 characters.";
+    }
+    if (targetStep === 1) {
+      if (form.businessName.trim().length < 2) return "Business name must be at least 2 characters.";
+      const bizLoc = (form.businessLocation || form.location).trim();
+      if (bizLoc.length < 2) return "Business location must be at least 2 characters.";
+    }
+    if (targetStep === 2) {
+      if ((Number(form.employees) || 0) < 1) return "Number of employees must be at least 1.";
+      if ((Number(form.initialInvestment) || 0) < 0 || (Number(form.monthlyRevenue) || 0) < 0 || (Number(form.monthlyExpenses) || 0) < 0) {
+        return "Financial amounts must be zero or positive.";
       }
     }
+    return null;
+  };
 
-    updateProfile({
-      fullName: form.fullName,
-      phone: form.phone,
-      preferredLanguage: form.preferredLanguage,
-      businessName: form.businessName,
-      businessCategory: form.businessCategory,
-      businessType: form.businessType,
-      businessLocation: form.businessLocation || form.location,
-      yearsOfOperation: form.yearsOfOperation,
-      initialInvestment: Number(form.initialInvestment) || 0,
-      monthlyRevenue: Number(form.monthlyRevenue) || 0,
-      monthlyExpenses: Number(form.monthlyExpenses) || 0,
-      employees: Number(form.employees) || 1,
-      goals: form.goals,
-    });
-    updateSettings({ language: form.preferredLanguage });
-    setSaving(false);
-    showToast({
-      title: "Business onboarding saved",
-      description:
-        authMode === "api" && accessToken
-          ? "Saved to backend database and local workspace."
-          : "Saved in browser storage for your workspace.",
-      tone: "success",
-    });
-    navigate("/dashboard");
+  const handleNextStep = () => {
+    const validationErr = validateCurrentStep(step);
+    if (validationErr) {
+      setError(validationErr);
+      return;
+    }
+    setError("");
+    if (step === 0 && !form.businessLocation.trim() && form.location.trim()) {
+      setForm((prev) => ({ ...prev, businessLocation: prev.location.trim() }));
+    }
+    setStep((s) => Math.min(STEP_LABELS.length - 1, s + 1));
+  };
+
+  const handleFinish = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!accessToken) {
+      navigate("/login");
+      return;
+    }
+    for (let s = 0; s <= 2; s++) {
+      const errMsg = validateCurrentStep(s);
+      if (errMsg) {
+        setError(errMsg);
+        setStep(s);
+        return;
+      }
+    }
+    setError("");
+    setSaving(true);
+    try {
+      const resolvedLocation = (form.businessLocation || form.location).trim();
+      const res = await authApi.completeOnboarding(accessToken, {
+        full_name: form.fullName.trim(),
+        phone: form.phone.trim(),
+        state: user.state.trim(),
+        district: user.district.trim(),
+        preferred_language: form.preferredLanguage,
+        business_name: form.businessName.trim(),
+        business_category: form.businessCategory.trim() || "Rural Retail & Agri Inputs",
+        business_type: form.businessType.trim() || "Sole Proprietorship",
+        business_location: resolvedLocation,
+        years_of_operation: form.yearsOfOperation.trim() || "1-3 years",
+        initial_investment: Math.max(0, Number(form.initialInvestment) || 0),
+        monthly_revenue: Math.max(0, Number(form.monthlyRevenue) || 0),
+        monthly_expenses: Math.max(0, Number(form.monthlyExpenses) || 0),
+        employees: Math.max(1, Math.round(Number(form.employees) || 1)),
+        goals: form.goals,
+      });
+      updateProfile({
+        businessId: res.business.id,
+        fullName: res.user.full_name,
+        phone: res.user.phone,
+        preferredLanguage: (res.user.preferred_language as SupportedLanguage) || form.preferredLanguage,
+        businessName: res.business.name,
+        businessCategory: res.business.category,
+        businessType: res.business.business_type,
+        businessLocation: res.business.location,
+        yearsOfOperation: res.business.years_of_operation,
+        initialInvestment: res.business.initial_investment,
+        monthlyRevenue: res.business.monthly_revenue,
+        monthlyExpenses: res.business.monthly_expenses,
+        employees: res.business.employees,
+        goals: res.business.goals,
+      });
+      updateSettings({ language: form.preferredLanguage });
+      await refreshWorkspace(accessToken);
+      showToast({
+        title: "Business saved to PostgreSQL",
+        description: `${res.business.name} is now active across your workspace.`,
+        tone: "success",
+      });
+      navigate("/dashboard");
+    } catch (err) {
+      const msg =
+        err instanceof ApiError
+          ? err.message
+          : "Unable to reach FastAPI backend. Please verify the server is running.";
+      setError(msg);
+      showToast({
+        title: "Could not save onboarding",
+        description: msg,
+        tone: "error",
+      });
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
@@ -147,11 +216,19 @@ export function Onboarding() {
           <CardHeader>
             <CardTitle>{STEP_LABELS[step]}</CardTitle>
             <CardDescription>
-              Saved automatically to your RuralBiz AI backend or browser workspace.
+              Saved directly to your RuralBiz AI PostgreSQL workspace.
             </CardDescription>
           </CardHeader>
           <CardContent>
             <form onSubmit={handleFinish} className="space-y-4">
+              {error && (
+                <div
+                  role="alert"
+                  className="rounded-lg border border-[#EF4444]/35 bg-[#EF4444]/10 px-3 py-2 text-xs text-[#EF4444]"
+                >
+                  {error}
+                </div>
+              )}
               {step === 0 && (
                 <div className="grid gap-4 sm:grid-cols-2">
                   <div className="space-y-1.5">
@@ -258,10 +335,10 @@ export function Onboarding() {
                       onChange={(e) => setForm({ ...form, yearsOfOperation: e.target.value })}
                       className="h-9 w-full rounded-lg border border-line bg-surface px-3 text-sm text-ink"
                     >
-                      <option>New Venture (&lt; 1 year)</option>
-                      <option>1–3 years</option>
-                      <option>3–5 years</option>
-                      <option>5+ years</option>
+                      <option value="< 1 year">New Venture (&lt; 1 year)</option>
+                      <option value="1-3 years">1-3 years</option>
+                      <option value="3-5 years">3-5 years</option>
+                      <option value="5+ years">5+ years</option>
                     </select>
                   </div>
                 </div>
@@ -360,7 +437,7 @@ export function Onboarding() {
                   <Button
                     type="button"
                     variant="primary"
-                    onClick={() => setStep((s) => Math.min(STEP_LABELS.length - 1, s + 1))}
+                    onClick={handleNextStep}
                   >
                     Next Step
                   </Button>

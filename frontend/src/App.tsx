@@ -1,13 +1,14 @@
-import { BrowserRouter, Route, Routes } from "react-router-dom";
+import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
 import { MotionConfig } from "framer-motion";
 import { DashboardLayout } from "@/components/layout/DashboardLayout";
-import { AppStateProvider } from "@/context/AppStateContext";
+import { AppStateProvider, useAppState } from "@/context/AppStateContext";
 import { ThemeProvider } from "@/context/ThemeContext";
 import { ToastProvider } from "@/context/ToastContext";
 import { AIAssistant } from "@/pages/AIAssistant";
 import { BusinessAdvisor } from "@/pages/BusinessAdvisor";
 import { Dashboard } from "@/pages/Dashboard";
+import { DigitalTwin } from "@/pages/DigitalTwin";
 import { Documents } from "@/pages/Documents";
 import { FinancialInsights } from "@/pages/FinancialInsights";
 import { GovernmentSchemes } from "@/pages/GovernmentSchemes";
@@ -30,6 +31,14 @@ const queryClient = new QueryClient({
     },
   },
 });
+
+function RequireAuth({ children }: { children: JSX.Element }) {
+  const { isAuthenticated, accessToken } = useAppState();
+  if (!isAuthenticated || !accessToken) {
+    return <Navigate to="/login" replace />;
+  }
+  return children;
+}
 
 function SystemRouteView() {
   const readinessQuery = useQuery({
@@ -72,17 +81,18 @@ export function App() {
                   <Route path="/" element={<Landing />} />
                   <Route path="/login" element={<Login />} />
                   <Route path="/register" element={<Register />} />
-                  <Route path="/onboarding" element={<Onboarding />} />
-                  <Route path="/dashboard" element={<Dashboard />} />
-                  <Route path="/business-advisor" element={<BusinessAdvisor />} />
-                  <Route path="/financial-insights" element={<FinancialInsights />} />
-                  <Route path="/risk-assessment" element={<RiskAssessment />} />
-                  <Route path="/government-schemes" element={<GovernmentSchemes />} />
-                  <Route path="/documents" element={<Documents />} />
-                  <Route path="/ai-assistant" element={<AIAssistant />} />
-                  <Route path="/voice-assistant" element={<VoiceAssistant />} />
-                  <Route path="/profile" element={<Profile />} />
-                  <Route path="/settings" element={<Settings />} />
+                  <Route path="/onboarding" element={<RequireAuth><Onboarding /></RequireAuth>} />
+                  <Route path="/dashboard" element={<RequireAuth><Dashboard /></RequireAuth>} />
+                  <Route path="/business-advisor" element={<RequireAuth><BusinessAdvisor /></RequireAuth>} />
+                  <Route path="/financial-insights" element={<RequireAuth><FinancialInsights /></RequireAuth>} />
+                  <Route path="/digital-twin" element={<RequireAuth><DigitalTwin /></RequireAuth>} />
+                  <Route path="/risk-assessment" element={<RequireAuth><RiskAssessment /></RequireAuth>} />
+                  <Route path="/government-schemes" element={<RequireAuth><GovernmentSchemes /></RequireAuth>} />
+                  <Route path="/documents" element={<RequireAuth><Documents /></RequireAuth>} />
+                  <Route path="/ai-assistant" element={<RequireAuth><AIAssistant /></RequireAuth>} />
+                  <Route path="/voice-assistant" element={<RequireAuth><VoiceAssistant /></RequireAuth>} />
+                  <Route path="/profile" element={<RequireAuth><Profile /></RequireAuth>} />
+                  <Route path="/settings" element={<RequireAuth><Settings /></RequireAuth>} />
                   <Route path="/system" element={<SystemRouteView />} />
                 </Routes>
               </BrowserRouter>

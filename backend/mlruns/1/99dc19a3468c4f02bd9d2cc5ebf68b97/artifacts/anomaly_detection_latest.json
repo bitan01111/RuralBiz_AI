@@ -1,0 +1,84 @@
+{
+  "model_name": "anomaly_detection",
+  "model_version": "v1.0.1",
+  "algorithm": "IsolationForest",
+  "task_type": "anomaly_detection",
+  "metrics": {
+    "precision": 0.4274,
+    "recall": 1.0,
+    "f1": 0.5988
+  },
+  "feature_names": [
+    "amount",
+    "amount_to_monthly_rev_ratio",
+    "is_expense",
+    "off_hours_flag",
+    "category_zscore"
+  ],
+  "eda_summary": {
+    "row_count": 10000,
+    "column_count": 10,
+    "missing_values": 0,
+    "numeric_summary": {
+      "amount": {
+        "mean": 13775.9223,
+        "std": 25958.0041,
+        "min": 424.44,
+        "max": 209815.95
+      },
+      "monthly_revenue": {
+        "mean": 153403.0194,
+        "std": 60094.7883,
+        "min": 50026.79,
+        "max": 259995.17
+      },
+      "amount_to_monthly_rev_ratio": {
+        "mean": 0.1116,
+        "std": 0.2419,
+        "min": 0.005,
+        "max": 2.3
+      },
+      "is_expense": {
+        "mean": 0.572,
+        "std": 0.4948,
+        "min": 0.0,
+        "max": 1.0
+      },
+      "off_hours_flag": {
+        "mean": 0.0667,
+        "std": 0.2495,
+        "min": 0.0,
+        "max": 1.0
+      },
+      "category_zscore": {
+        "mean": 0.1499,
+        "std": 1.1762,
+        "min": -3.239,
+        "max": 5.595
+      },
+      "is_anomaly": {
+        "mean": 0.04,
+        "std": 0.196,
+        "min": 0.0,
+        "max": 1.0
+      }
+    },
+    "is_synthetic": true,
+    "target_distribution": {
+      "0": 9600,
+      "1": 400
+    }
+  },
+  "comparison_results": [
+    {
+      "algorithm": "IsolationForest",
+      "precision": 0.4274,
+      "recall": 1.0,
+      "f1": 0.5988
+    }
+  ],
+  "artifact_path": "C:\\Users\\HP\\Desktop\\RuralBliz_AI\\ai_engine\\model_registry\\artifacts\\anomaly_detection_v1.0.1.joblib",
+  "is_synthetic_training_data": true,
+  "trained_at": "2026-12-16T17:34:04.419135+00:00",
+  "extra": {}
+}

@@ -21,14 +21,14 @@ from app.schemas.health import (
 PHASE_ROADMAP: List[PhaseModuleStatus] = [
     PhaseModuleStatus(phase=1, name="Core Architecture, API, DB & UI Foundation", status="completed"),
     PhaseModuleStatus(phase=2, name="Auth, JWT Rotation, RBAC & Business Profiles", status="completed"),
-    PhaseModuleStatus(phase=3, name="AI Advisor, Opportunity Intelligence & Business Plans", status="active"),
-    PhaseModuleStatus(phase=4, name="Financial Ledger, Forecasting, Risk & Anomaly ML", status="planned"),
-    PhaseModuleStatus(phase=5, name="Government Schemes, pgvector RAG & Eligibility", status="planned"),
-    PhaseModuleStatus(phase=6, name="OCR Document Intelligence & Human Verification", status="planned"),
-    PhaseModuleStatus(phase=7, name="Multilingual AI (EN/HI/BN) & Voice Assistant", status="planned"),
-    PhaseModuleStatus(phase=8, name="Blockchain SHA-256 Document Registry", status="planned"),
-    PhaseModuleStatus(phase=9, name="Advisor/Admin Dashboards, Digital Twin & Reports", status="planned"),
-    PhaseModuleStatus(phase=10, name="Hardening, Evaluation Benchmarks, CI/CD & Deploy", status="planned"),
+    PhaseModuleStatus(phase=3, name="AI Advisor, Opportunity Intelligence & Business Plans", status="completed"),
+    PhaseModuleStatus(phase=4, name="Financial Ledger, Forecasting, Risk & Anomaly ML", status="completed"),
+    PhaseModuleStatus(phase=5, name="Government Schemes, pgvector RAG & Eligibility", status="completed"),
+    PhaseModuleStatus(phase=6, name="OCR Document Intelligence & Human Verification", status="completed"),
+    PhaseModuleStatus(phase=7, name="Multilingual AI (EN/HI/BN) & Voice Assistant", status="completed"),
+    PhaseModuleStatus(phase=8, name="Blockchain SHA-256 Document Registry", status="completed"),
+    PhaseModuleStatus(phase=9, name="Advisor/Admin Dashboards, Digital Twin & Reports", status="completed"),
+    PhaseModuleStatus(phase=10, name="Hardening, Evaluation Benchmarks, CI/CD & Deploy", status="completed"),
 ]
 
 
@@ -78,12 +78,12 @@ class HealthService:
         """Seed or update platform metadata records in DB."""
         self.repo.upsert(
             key="platform_phase",
-            value="3",
+            value="10",
             description="Current implemented RuralBiz AI delivery phase",
         )
         self.repo.upsert(
             key="schema_version",
-            value="20261214_0003",
+            value="20261214_0008",
             description="Latest Alembic migration revision",
         )
 
@@ -94,7 +94,7 @@ class HealthService:
             app_name=self.settings.app_name,
             version=self.settings.app_version,
             environment=self.settings.app_env,
-            current_phase=3,
+            current_phase=10,
             supported_languages=["English (en)", "Hindi (hi)", "Bengali (bn)"],
             roles=["Entrepreneur", "Advisor", "Document Verifier", "Super Admin"],
             modules=PHASE_ROADMAP,

@@ -13,7 +13,7 @@ class RegisterRequest(BaseModel):
     full_name: str = Field(min_length=2, max_length=120)
     email: EmailStr
     phone: str = Field(default="", max_length=30)
-    password: str = Field(min_length=6, max_length=128)
+    password: str = Field(min_length=8, max_length=128)
     state: str = Field(default="", max_length=80)
     district: str = Field(default="", max_length=80)
     preferred_language: str = Field(default="English", max_length=30)

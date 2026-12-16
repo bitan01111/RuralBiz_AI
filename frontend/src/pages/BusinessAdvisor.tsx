@@ -66,23 +66,23 @@ export function BusinessAdvisor() {
           challenges: form.challenges,
           goals: form.goals,
         },
-        authMode === "api" ? accessToken : null,
+        accessToken,
       );
       setReport(result);
-      if (result.sourceMode === "api" && accessToken) {
+      if (accessToken) {
         const list = await listSavedBusinessPlans(accessToken);
         setSavedPlans(list);
       }
       showToast({
-        title:
-          result.sourceMode === "api"
-            ? "Business Plan Saved to Database"
-            : "Business Advisory Report Generated",
-        description:
-          result.sourceMode === "api"
-            ? "Persisted via Phase 3 advisory API."
-            : "Generated using deterministic prototype advisory logic.",
+        title: "Business Plan Saved to PostgreSQL",
+        description: "Persisted via Phase 3 advisory API.",
         tone: "success",
+      });
+    } catch {
+      showToast({
+        title: "Could not generate business plan",
+        description: "Please verify your backend PostgreSQL connection.",
+        tone: "error",
       });
     } finally {
       setLoading(false);
@@ -113,10 +113,51 @@ export function BusinessAdvisor() {
   };
 
   React.useEffect(() => {
-    void handleGenerate();
+    setForm((prev) => ({
+      ...prev,
+      title: user.businessName ? `${user.businessName} Growth Plan` : prev.title,
+      businessCategory: user.businessCategory || prev.businessCategory,
+      businessLocation: user.businessLocation || prev.businessLocation,
+      initialInvestment: String(user.initialInvestment || 50000),
+      monthlyRevenue: String(user.monthlyRevenue || 25000),
+      monthlyExpenses: String(user.monthlyExpenses || 15000),
+    }));
+    setOppQuery((prev) => ({
+      ...prev,
+      state: user.state || prev.state,
+      district: user.district || prev.district,
+      capital: String(user.initialInvestment || 50000),
+      sector: user.businessCategory || prev.sector,
+    }));
+  }, [
+    user.businessName,
+    user.businessCategory,
+    user.businessLocation,
+    user.initialInvestment,
+    user.monthlyRevenue,
+    user.monthlyExpenses,
+    user.state,
+    user.district,
+  ]);
+
+  React.useEffect(() => {
+    if (!accessToken) return;
+    let active = true;
+    listSavedBusinessPlans(accessToken)
+      .then((list) => {
+        if (!active) return;
+        setSavedPlans(list);
+        if (list.length > 0) {
+          setReport(list[0]);
+        }
+      })
+      .catch(() => undefined);
     void handleOpportunitySearch();
+    return () => {
+      active = false;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [accessToken]);
 
   const handleDownload = () => {
     if (!report) return;

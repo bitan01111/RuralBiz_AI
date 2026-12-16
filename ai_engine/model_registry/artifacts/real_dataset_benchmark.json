@@ -1,0 +1,28 @@
+{
+  "datasets": {
+    "rural_repayment_behavior": {
+      "row_count": 1600,
+      "is_synthetic_training_data": false,
+      "best_algorithm": "RandomForestClassifier",
+      "metrics": {
+        "accuracy": 0.7781,
+        "precision": 0.8346,
+        "recall": 0.6937,
+        "f1": 0.7577,
+        "roc_auc": 0.8712
+      }
+    },
+    "weather_crop_historical": {
+      "match_scope": "district",
+      "records_matched": 156,
+      "top_crops_avg_yield_kg_ha": {
+        "rice": 1757.8,
+        "chickpea": 840.6,
+        "maize": 795.7
+      },
+      "avg_rainfall_mm": 866.7,
+      "avg_temperature_c": 22.3,
+      "source_dataset": "private_datasets/weather_historical/Custom_Crops_yield_Historical_Dataset.csv"
+    }
+  }
+}

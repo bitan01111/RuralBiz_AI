@@ -51,24 +51,35 @@ cd frontend
 npm install
 npm run dev
 ```
+By default, Vite serves the web app on `http://localhost:5174/` and proxies `/api/*` to `http://127.0.0.1:8000`.
 
-### 4. Full Stack via Docker Compose
+### 4. Verification & ML Benchmarks
+```bash
+# Full backend + AI engine + frontend verification
+powershell -ExecutionPolicy Bypass -File ./scripts/verify_phase1.ps1
+
+# Generate held-out synthetic ML benchmark report
+cd backend
+PYTHONPATH=..:. .venv/Scripts/python.exe -m ai_engine.evaluation.benchmark_report
+```
+
+### 5. Full Stack via Docker Compose
 ```bash
 docker compose up --build
 ```
 
-## Development Phases
-We follow a strict 10-phase delivery roadmap tracked in [DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md) and [TASK_TRACKER.md](TASK_TRACKER.md):
-- **Phase 1**: Repository, architecture, UI foundation, FastAPI, PostgreSQL, Docker & configuration *(Current)*
-- **Phase 2**: Authentication, RBAC, onboarding & business profiles
-- **Phase 3**: Business advisory, opportunity intelligence & business plan generator
-- **Phase 4**: Financial management, forecasting, ML models, risk & anomaly detection
-- **Phase 5**: Government scheme database, RAG, citations & eligibility engine
-- **Phase 6**: OCR, document intelligence, verification & audit
-- **Phase 7**: Multilingual AI chatbot, voice & authorized AI tools
-- **Phase 8**: Blockchain document integrity & verification
-- **Phase 9**: Admin/advisor dashboards, Digital Twin, simulator, notifications & reports
-- **Phase 10**: Integration, security hardening, model evaluation, performance, CI/CD & deployment
+## Development Phases (10 / 10 Complete)
+All 10 planned delivery phases are implemented and verified in [DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md) and [TASK_TRACKER.md](TASK_TRACKER.md):
+- **Phase 1**: Repository, architecture, UI foundation, FastAPI, PostgreSQL/SQLite, Docker & configuration *(Completed)*
+- **Phase 2**: Authentication, JWT rotation, RBAC & business profiles *(Completed)*
+- **Phase 3**: AI business advisory, hyperlocal opportunity intelligence & business plan generator *(Completed)*
+- **Phase 4**: Financial management ledger, forecasting, ML models, risk & anomaly detection *(Completed)*
+- **Phase 5**: Government scheme database, semantic RAG, citations & eligibility engine *(Completed)*
+- **Phase 6**: OCR/PDF extraction, NLP document classification, PII redaction & expiry alerts *(Completed)*
+- **Phase 7**: Multilingual AI assistant (`en`/`hi`/`bn`) & voice integration with authorized tools *(Completed)*
+- **Phase 8**: Solidity `DocumentRegistry`, SHA-256 blockchain anchoring & tamper detection *(Completed)*
+- **Phase 9**: Multi-role dashboards, Business Digital Twin, What-If simulator, notifications & PDF/CSV reports *(Completed)*
+- **Phase 10**: Security hardening, cross-module integration, ML benchmarks, CI/CD & documentation *(Completed)*
 
 ## Documentation
 - [System Architecture](ARCHITECTURE.md)

@@ -25,10 +25,19 @@ class RateLimiter:
             if request.headers.get("X-Enforce-Rate-Limit") != "true":
                 return
 
-        client_ip = request.client.host if request.client else "unknown"
+        client_ip = (
+            request.headers.get("X-Real-IP", "").strip()
+            or (request.client.host if request.client else "unknown")
+        )
         key = f"{self.scope}:{client_ip}"
         now = time.monotonic()
         cutoff = now - self.window_seconds
+
+        # Periodically prune expired IP buckets to avoid unbounded memory growth
+        if len(_MEMORY_WINDOWS) > 512:
+            expired_keys = [k for k, dq in _MEMORY_WINDOWS.items() if not dq or dq[-1] < cutoff]
+            for ek in expired_keys:
+                _MEMORY_WINDOWS.pop(ek, None)
 
         bucket = _MEMORY_WINDOWS[key]
         while bucket and bucket[0] < cutoff:
