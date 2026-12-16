@@ -113,7 +113,10 @@ def load_model_bundle(model_name: str) -> Optional[Tuple[Any, Dict[str, Any]]]:
     metadata = json.loads(metadata_file.read_text(encoding="utf-8"))
     artifact_path = Path(metadata["artifact_path"])
     if not artifact_path.exists():
-        return None
+        fallback_path = ARTIFACTS_DIR / artifact_path.name
+        if not fallback_path.exists():
+            return None
+        artifact_path = fallback_path
     pipeline = joblib.load(artifact_path)
     return pipeline, metadata
 

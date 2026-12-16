@@ -2,7 +2,7 @@
   "is_synthetic_benchmark": true,
   "notice": "All benchmark metrics are measured on held-out splits of clearly labeled synthetic rural enterprise datasets; never extrapolate as production ground-truth accuracy.",
   "model_count": 6,
-  "inference_suite_ms": 202.09,
+  "inference_suite_ms": 233.88,
   "models": [
     {
       "model_name": "anomaly_detection",

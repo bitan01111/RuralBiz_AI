@@ -1,6 +1,6 @@
 {
   "model_name": "anomaly_detection",
-  "model_version": "v1.0.1",
+  "model_version": "v1.1.0",
   "algorithm": "IsolationForest",
   "task_type": "anomaly_detection",
   "metrics": {
@@ -77,8 +77,8 @@
       "f1": 0.5988
     }
   ],
-  "artifact_path": "C:\\Users\\HP\\Desktop\\RuralBliz_AI\\ai_engine\\model_registry\\artifacts\\anomaly_detection_v1.0.1.joblib",
+  "artifact_path": "C:\\Users\\HP\\Desktop\\RuralBliz_AI\\ai_engine\\model_registry\\artifacts\\anomaly_detection_v1.1.0.joblib",
   "is_synthetic_training_data": true,
-  "trained_at": "2026-12-16T17:39:48.582773+00:00",
+  "trained_at": "2026-12-16T18:11:15.974583+00:00",
   "extra": {}
 }

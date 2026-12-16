@@ -5,7 +5,7 @@ import io
 from pathlib import Path
 
 from fastapi.testclient import TestClient
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageFont
 
 
 def _register(client: TestClient, email: str) -> dict:
@@ -95,8 +95,9 @@ def test_real_neural_ocr_on_uploaded_png_certificate(client: TestClient) -> None
 
     img = Image.new("RGB", (760, 180), color=(255, 255, 255))
     draw = ImageDraw.Draw(img)
-    draw.text((30, 45), "MINISTRY OF MSME UDYAM CERTIFICATE", fill=(0, 0, 0))
-    draw.text((30, 95), "UDYAM-UP-12-0045123", fill=(0, 0, 0))
+    font = ImageFont.load_default(size=24)
+    draw.text((30, 45), "MINISTRY OF MSME UDYAM CERTIFICATE", fill=(0, 0, 0), font=font)
+    draw.text((30, 95), "UDYAM-UP-12-0045123", fill=(0, 0, 0), font=font)
     buf = io.BytesIO()
     img.save(buf, format="PNG")
 

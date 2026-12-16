@@ -1,6 +1,6 @@
 {
   "model_name": "financial_forecasting",
-  "model_version": "v1.0.1",
+  "model_version": "v1.1.0",
   "algorithm": "GradientBoostingRegressor",
   "task_type": "time_series_regression",
   "metrics": {
@@ -4294,8 +4294,8 @@
       "r2": 0.9684
     }
   ],
-  "artifact_path": "C:\\Users\\HP\\Desktop\\RuralBliz_AI\\ai_engine\\model_registry\\artifacts\\financial_forecasting_v1.0.1.joblib",
+  "artifact_path": "C:\\Users\\HP\\Desktop\\RuralBliz_AI\\ai_engine\\model_registry\\artifacts\\financial_forecasting_v1.1.0.joblib",
   "is_synthetic_training_data": true,
-  "trained_at": "2026-12-16T17:39:46.927812+00:00",
+  "trained_at": "2026-12-16T18:11:14.276176+00:00",
   "extra": {}
 }

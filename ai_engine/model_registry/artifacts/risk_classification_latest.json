@@ -1,6 +1,6 @@
 {
   "model_name": "risk_classification",
-  "model_version": "v1.0.1",
+  "model_version": "v1.1.0",
   "algorithm": "LGBMClassifier",
   "task_type": "multiclass_classification",
   "metrics": {
@@ -99,9 +99,9 @@
       "roc_auc_ovr": 0.928
     }
   ],
-  "artifact_path": "C:\\Users\\HP\\Desktop\\RuralBliz_AI\\ai_engine\\model_registry\\artifacts\\risk_classification_v1.0.1.joblib",
+  "artifact_path": "C:\\Users\\HP\\Desktop\\RuralBliz_AI\\ai_engine\\model_registry\\artifacts\\risk_classification_v1.1.0.joblib",
   "is_synthetic_training_data": true,
-  "trained_at": "2026-12-16T17:39:48.114659+00:00",
+  "trained_at": "2026-12-16T18:11:15.439988+00:00",
   "extra": {
     "feature_importance": {
       "expense_to_revenue_ratio": 0.2331,

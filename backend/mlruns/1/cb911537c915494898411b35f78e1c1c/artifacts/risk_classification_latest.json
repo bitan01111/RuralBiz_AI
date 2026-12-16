@@ -1,0 +1,115 @@
+{
+  "model_name": "risk_classification",
+  "model_version": "v1.0.1",
+  "algorithm": "LGBMClassifier",
+  "task_type": "multiclass_classification",
+  "metrics": {
+    "accuracy": 0.825,
+    "precision_macro": 0.828,
+    "recall_macro": 0.7857,
+    "f1_macro": 0.8037,
+    "roc_auc_ovr": 0.9373
+  },
+  "feature_names": [
+    "expense_to_revenue_ratio",
+    "debt_to_annual_rev_ratio",
+    "receivables_ratio",
+    "revenue_volatility",
+    "years_numeric",
+    "customer_concentration"
+  ],
+  "eda_summary": {
+    "row_count": 600,
+    "column_count": 7,
+    "missing_values": 0,
+    "numeric_summary": {
+      "expense_to_revenue_ratio": {
+        "mean": 0.8123,
+        "std": 0.1923,
+        "min": 0.4836,
+        "max": 1.1494
+      },
+      "debt_to_annual_rev_ratio": {
+        "mean": 0.3782,
+        "std": 0.2211,
+        "min": 0.0004,
+        "max": 0.7496
+      },
+      "receivables_ratio": {
+        "mean": 0.2789,
+        "std": 0.1595,
+        "min": 0.0006,
+        "max": 0.5494
+      },
+      "revenue_volatility": {
+        "mean": 0.224,
+        "std": 0.111,
+        "min": 0.0402,
+        "max": 0.4199
+      },
+      "years_numeric": {
+        "mean": 5.2078,
+        "std": 2.7739,
+        "min": 0.31,
+        "max": 9.99
+      },
+      "customer_concentration": {
+        "mean": 0.5023,
+        "std": 0.2344,
+        "min": 0.1005,
+        "max": 0.8995
+      },
+      "risk_class": {
+        "mean": 0.9233,
+        "std": 0.6714,
+        "min": 0.0,
+        "max": 2.0
+      }
+    },
+    "is_synthetic": true,
+    "target_distribution": {
+      "1": 326,
+      "0": 160,
+      "2": 114
+    }
+  },
+  "comparison_results": [
+    {
+      "algorithm": "XGBClassifier",
+      "accuracy": 0.7833,
+      "precision_macro": 0.7867,
+      "recall_macro": 0.7226,
+      "f1_macro": 0.744,
+      "roc_auc_ovr": 0.9216
+    },
+    {
+      "algorithm": "LGBMClassifier",
+      "accuracy": 0.825,
+      "precision_macro": 0.828,
+      "recall_macro": 0.7857,
+      "f1_macro": 0.8037,
+      "roc_auc_ovr": 0.9373
+    },
+    {
+      "algorithm": "RandomForestClassifier",
+      "accuracy": 0.7667,
+      "precision_macro": 0.8138,
+      "recall_macro": 0.6765,
+      "f1_macro": 0.7156,
+      "roc_auc_ovr": 0.9212
+    }
+  ],
+  "artifact_path": "C:\\Users\\HP\\Desktop\\RuralBliz_AI\\ai_engine\\model_registry\\artifacts\\risk_classification_v1.0.1.joblib",
+  "is_synthetic_training_data": true,
+  "trained_at": "2026-12-16T18:07:56.852567+00:00",
+  "extra": {
+    "feature_importance": {
+      "expense_to_revenue_ratio": 0.211,
+      "debt_to_annual_rev_ratio": 0.2105,
+      "years_numeric": 0.16,
+      "receivables_ratio": 0.159,
+      "customer_concentration": 0.13,
+      "revenue_volatility": 0.1295
+    }
+  }
+}

@@ -1,6 +1,6 @@
 {
   "model_name": "business_success",
-  "model_version": "v1.0.1",
+  "model_version": "v1.1.0",
   "algorithm": "LogisticRegression",
   "task_type": "binary_classification",
   "metrics": {
@@ -109,9 +109,9 @@
       "cv_f1_mean": 0.8861
     }
   ],
-  "artifact_path": "C:\\Users\\HP\\Desktop\\RuralBliz_AI\\ai_engine\\model_registry\\artifacts\\business_success_v1.0.1.joblib",
+  "artifact_path": "C:\\Users\\HP\\Desktop\\RuralBliz_AI\\ai_engine\\model_registry\\artifacts\\business_success_v1.1.0.joblib",
   "is_synthetic_training_data": true,
-  "trained_at": "2026-12-16T17:39:44.937477+00:00",
+  "trained_at": "2026-12-16T18:11:08.620167+00:00",
   "extra": {
     "feature_importance": {
       "monthly_revenue": 0.4355,
